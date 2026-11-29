@@ -29,7 +29,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/users': {
-        target: 'https://riku-server.store',
+        target: 'https://riku-server.cloud',
         changeOrigin: true,
         secure: false,
       },
