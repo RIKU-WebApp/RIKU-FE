@@ -110,7 +110,8 @@ const NewEventUser: React.FC<FlashRunUserData> = ({
       `/run/event/post/${postId}/join${joinGroup ? '?group=' + encodeURIComponent(joinGroup) : ''}`,
       {},
       {
-        headers: {
+        params: { participating: true },
+          headers: {
           Authorization: `${token}`,
         },
       }
@@ -326,6 +327,7 @@ const NewEventUser: React.FC<FlashRunUserData> = ({
         `/run/event/post/${postId}/join`,
         {},
         {
+          params: { participating: false },
           headers: {
             Authorization: `${token}`,
           },

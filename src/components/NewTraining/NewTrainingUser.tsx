@@ -288,19 +288,14 @@ const NewTrainingUser: React.FC<FlashRunUserData> = ({ postId, onBack }) => {
     try {
       const token = localStorage.getItem('accessToken') || 'null';
       const res = await customAxios.patch(
-        `/run/training/post/${postId}/join${!isCancel ? `?group=${selectedGroup}` : ''}`,
+        '/run/training/post/' + postId + '/join',
         {},
-        { headers: { Authorization: `${token}` } }
+        { params: { group: isCancel ? undefined : selectedGroup, participating: !isCancel }, headers: { Authorization: token } }
       );
 
       if (res.data.isSuccess) {
         if (waitlist.queue?.capacity != null || waitlist.queue?.groups?.length || res.data.result?.message === '대기명단에 등록되었습니다.') { window.location.reload(); return; }
-        const result = res.data.result;
-
-        const myInfo = result.userInfo;
-        const updatedGroup = result.groupedParticipants;
-
-        setGroupedParticipants(updatedGroup);
+        await fetchParticipantsInfo();
 
         if (isCancel) {
           setUserStatus('');

@@ -215,9 +215,9 @@ const NewRegularRunUser: React.FC<FlashRunUserData> = ({ postId, onBack }) => {
     try {
       const token = localStorage.getItem('accessToken') || 'null';
       const res = await customAxios.patch(
-        `/run/regular/post/${postId}/join${!isCancel ? `?group=${selectedGroup}` : ''}`,
+        '/run/regular/post/' + postId + '/join',
         {},
-        { headers: { Authorization: `${token}` } }
+        { params: { group: isCancel ? undefined : selectedGroup, participating: !isCancel }, headers: { Authorization: token } }
       );
 
       if (res.data.isSuccess) {

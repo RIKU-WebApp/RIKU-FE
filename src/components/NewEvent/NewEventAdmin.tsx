@@ -167,6 +167,7 @@ const NewEventAdmin: React.FC<FlashRunUserData> = ({
         `/run/event/post/${postId}/join`,
         {},
         {
+          params: { participating: true },
           headers: {
             Authorization: `${token}`,
           },
@@ -395,6 +396,7 @@ const NewEventAdmin: React.FC<FlashRunUserData> = ({
         `/run/event/post/${postId}/join`,
         {},
         {
+          params: { participating: false },
           headers: {
             Authorization: `${token}`,
           },

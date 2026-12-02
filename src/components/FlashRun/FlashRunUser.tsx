@@ -71,7 +71,8 @@ const FlashRunUser: React.FC<FlashRunUserData> = ({
       `/run/flash/post/${postId}/join${joinGroup ? '?group=' + encodeURIComponent(joinGroup) : ''}`,
       {},
       {
-        headers: {
+        params: { participating: true },
+          headers: {
           Authorization: `${token}`,
         },
       }
@@ -262,6 +263,7 @@ const FlashRunUser: React.FC<FlashRunUserData> = ({
         `/run/flash/post/${postId}/join`,
         {},
         {
+          params: { participating: false },
           headers: {
             Authorization: `${token}`,
           },

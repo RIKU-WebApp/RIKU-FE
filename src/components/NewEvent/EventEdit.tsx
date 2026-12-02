@@ -113,6 +113,7 @@ function EventEdit() {
 
       const token = localStorage.getItem('accessToken') || 'null';
       const formData = new FormData();
+      if (original.changedPhotos(attachmentPreviews) && attachmentPreviews.length === 0) formData.append('clearAttachments', 'true');
       if (editedFit !== undefined) formData.append('showFullImage', String(editedFit));
       limit.append(formData);
 

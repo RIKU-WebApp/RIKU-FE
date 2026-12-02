@@ -220,6 +220,7 @@ function NewRegularRunEdit() {
     try {
       const token = localStorage.getItem('accessToken') || 'null';
       const formData = new FormData();
+      if (original.changedPhotos(coursePreviews) && coursePreviews.length === 0) formData.append('clearAttachments', 'true');
       const optIn = !recruitment.configured && editedCapacity !== undefined && capacity !== "";
       if (editedGroups || optIn) appendPlans(formData, plans);
       if ((recruitment.configured || editedGroups || optIn) && editedCapacity !== undefined && capacity !== String(recruitment.capacity ?? '')) {
