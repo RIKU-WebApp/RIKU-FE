@@ -48,7 +48,7 @@ interface Props {
 
 const NewRegularRunAdmin: React.FC<Props> = ({ postId, onBack }) => {
   const navigate = useNavigate();
-  const { data: recruitment, reload: reloadRecruitment, error: recruitmentError } = useRecruitment(postId);
+  const { data: recruitment, reload: reloadRecruitment, error: recruitmentError, loadMore, loadingMore } = useRecruitment(postId);
 
   const [activeTab, setActiveTab] = useState<'소개' | '명단'>('소개');
   useEffect(() => { if (activeTab === '명단') void reloadRecruitment(); }, [activeTab]);
@@ -592,7 +592,7 @@ const NewRegularRunAdmin: React.FC<Props> = ({ postId, onBack }) => {
           <>
             <AttendanceList
               groupedParticipants={groupedParticipants}
-            waiting={recruitment?.configured ? recruitment.waiting : undefined}
+            waiting={recruitment?.configured ? recruitment.queue.waiting : undefined}
 
               isEditMode={isEditMode}
               editedAttendance={editedAttendance}
@@ -603,6 +603,7 @@ const NewRegularRunAdmin: React.FC<Props> = ({ postId, onBack }) => {
 
               canEdit={userInfo.userRole === 'ADMIN'}
             />
+          {recruitment?.queue.next != null && <button disabled={loadingMore} onClick={loadMore}>대기 명단 더 보기</button>}
           </>
         )}
 

@@ -688,7 +688,7 @@ const NewTrainingAdmin: React.FC<Props> = ({ postId, onBack }) => {
         />
       )}
 
-      {activeTab === '명단' && <WaitingNames names={waitlist.queue?.waiting} />}
+      {activeTab === '명단' && <WaitingNames waitlist={waitlist} />}
       {waitlist.error && <p role="alert">{waitlist.error}</p>}
       </RunDetailTabs>
 

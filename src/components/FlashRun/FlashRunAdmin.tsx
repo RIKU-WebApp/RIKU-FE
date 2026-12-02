@@ -1,3 +1,4 @@
+import { writeAttendance, type AttendanceEdits } from '@/shared/lib/attendance';
 import type { AttendanceUser as EditableUser } from './participants';
 import { useRunQueue, WaitingNames } from '../../features/improvements/RunWaitlist';
 import ShareRun from '../../features/improvements/ShareRun';
@@ -47,6 +48,7 @@ const FlashRunAdmin: React.FC<FlashRunAdminData> = ({
   onBack,
   postimgurl,
 }) => {
+  const [attendanceEdits, setAttendanceEdits] = useState<AttendanceEdits>({});
   const [activeTab, setActiveTab] = useState<'소개' | '명단'>('소개');
   const waitlist = useRunQueue('flash', postId, activeTab);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -100,40 +102,14 @@ const FlashRunAdmin: React.FC<FlashRunAdminData> = ({
     if (!code) return;
 
     try {
-      const token = localStorage.getItem('accessToken') || 'null';
-
-      // 출석 데이터 준비
-      const attendanceData = editableParticipants.map((user) => ({
-        userId: user.userId,
-        isAttend: user.status === 'ATTENDED',
-      }));
-
-      //  출석 상태 먼저 반영
-      // await customAxios.patch(
-      //   `/run/flash/post/${postId}/manual-attendance`,
-      //   attendanceData,
-      //   {
-      //     headers: { Authorization: `${token}` },
-      //   }
-      // );
-
-      //  출석 종료 처리
-      const response = await customAxios.patch(
-        `/run/flash/post/${postId}/close`,
-        {},
-        {
-          headers: { Authorization: `${token}` },
-        }
-      );
-
-      if (response.data.isSuccess) {
-        setIsFinished(true);
-        setPostStatus('CLOSED');
-        setIsModalOpen(false);
-        alert('출석이 종료되었습니다.');
-      } else {
-        setError(response.data.responseMessage);
-      }
+      await writeAttendance('/run/flash/post/' + postId, attendanceEdits, 'close');
+      setAttendanceEdits({});
+      setIsFinished(true);
+      setPostStatus('CLOSED');
+      setIsModalOpen(false);
+      setEditableParticipants(rows => rows.map(user => user.userId in attendanceEdits
+        ? { ...user, status: attendanceEdits[user.userId] ? 'ATTENDED' : 'ABSENT' } : user));
+      alert('출석이 종료되었습니다.');
     } catch (error) {
       console.error(error);
       setError('출석 종료 처리에 실패했습니다.');
@@ -579,6 +555,7 @@ const FlashRunAdmin: React.FC<FlashRunAdminData> = ({
         )}
         {activeTab === '명단' && (
           <EditableAttendanceList
+          edits={attendanceEdits} setEdits={setAttendanceEdits}
             postId={postId!}
             runType="flash"
             users={editableParticipants}
@@ -590,7 +567,7 @@ const FlashRunAdmin: React.FC<FlashRunAdminData> = ({
             onSaveComplete={refetchPost}
           />
         )}
-        {activeTab === '명단' && <WaitingNames names={waitlist.queue?.waiting} />}
+        {activeTab === '명단' && <WaitingNames waitlist={waitlist} />}
       {waitlist.error && <p role="alert">{waitlist.error}</p>}
       </RunDetailTabs>
 

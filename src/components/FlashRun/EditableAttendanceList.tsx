@@ -1,7 +1,8 @@
 import { ProfileName } from '../../features/improvements/MemberProfile';
 import React, { useState } from 'react';
 import { FaCheckCircle } from 'react-icons/fa';
-import customAxios from '@/shared/lib/customAxios';
+import { toggleAttendance, writeAttendance, type AttendanceEdits } from '@/shared/lib/attendance';
+import { utcDate } from '../../features/improvements/shared';
 import peopleimg from '@assets/people_darkgreen.svg';
 
 interface User {
@@ -15,6 +16,8 @@ interface EditableAttendanceListProps {
   postId: string;
   runType: string;
   users: User[];
+  edits: AttendanceEdits;
+  setEdits: React.Dispatch<React.SetStateAction<AttendanceEdits>>;
   onUsersChange: (newUsers: User[]) => void;
   onSaveComplete?: () => void;
   canEdit?: boolean;
@@ -26,7 +29,7 @@ interface EditableAttendanceListProps {
 const EditableAttendanceList: React.FC<EditableAttendanceListProps> = ({
   postId,
   runType,
-  users,
+  users: savedUsers, edits, setEdits,
   onUsersChange,
   onSaveComplete,
   canEdit,
@@ -36,48 +39,22 @@ const EditableAttendanceList: React.FC<EditableAttendanceListProps> = ({
 }) => {
   const [editMode, setEditMode] = useState(false);
 
+  const users = savedUsers.map((user): User => user.userId in edits
+    ? { ...user, status: edits[user.userId] ? 'ATTENDED' : 'PENDING' } : user);
   const handleToggle = (userId: number) => {
-    const updated: User[] = users.map((user) =>
-      user.userId === userId // 유저 아이디가 같으면
-        ? {
-            ...user,
-            status: user.status === 'ATTENDED' ? 'PENDING' : 'ATTENDED', // 참석 상태면 대기, 대기 상태면 참석
-          }
-        : user
-    );
-    onUsersChange(updated); // 유저 상태 변경
+    const member = savedUsers.find(user => user.userId === userId);
+    if (member) setEdits(prev => toggleAttendance(prev, userId, member.status === 'ATTENDED'));
   };
 
   const handleSave = async () => {
-    const token = localStorage.getItem('accessToken') || 'null';
-
-    // 서버에 보낼 payload (종료 전/후 동일)
-    const payload = users.map((user) => ({
-      userId: user.userId,
-      isAttend: user.status === 'ATTENDED',
-    }));
-
-    // 종료 여부에 따라 엔드포인트 분기
-    const base = `/run/${runType}/post/${postId}`;
-    const endpoint =
-      postStatus === 'CLOSED' ? `${base}/fix-attendance` : `${base}/manual-attendance`;
-
     try {
-      const { data } = await customAxios.patch(endpoint, payload, {
-        headers: { Authorization: `${token}` },
-      });
-
-      if (data.isSuccess) {
-        alert('명단이 저장되었습니다.');
-        setEditMode(false);
-        onSaveComplete?.();
-      } else {
-        alert(data.responseMessage || '저장에 실패했습니다.');
-      }
-    } catch (error) {
-      alert('저장 중 오류가 발생했습니다.');
-      console.error('오류 코드', error);
-    }
+      await writeAttendance('/run/' + runType + '/post/' + postId, edits, postStatus === 'CLOSED' ? 'correct' : 'save');
+      onUsersChange(users);
+      setEdits({});
+      setEditMode(false);
+      onSaveComplete?.();
+      alert('명단이 저장되었습니다.');
+    } catch { alert('명단 저장에 실패했습니다.'); }
   };
 
   return (
@@ -107,7 +84,7 @@ const EditableAttendanceList: React.FC<EditableAttendanceListProps> = ({
                 // 시간 제약: ADMIN은 예외
                 if (postDate) {
                   const now = new Date();
-                  const kst = new Date(new Date(postDate).getTime() + 9 * 60 * 60 * 1000);
+                  const kst = utcDate(postDate);
                   if (now < kst) {
                     alert('참가자의 출석 여부는 집합 시간부터 수정할 수 있습니다.');
                     return;

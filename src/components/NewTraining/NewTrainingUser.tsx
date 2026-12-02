@@ -1,3 +1,4 @@
+import { writeAttendance, toggleAttendance as toggleEdit } from '@/shared/lib/attendance';
 import { SignupStatus, groupSignupLabel } from '../../features/improvements/RunSignup';
 import { useRunQueue, WaitingNames } from '../../features/improvements/RunWaitlist';
 import ShareRun from '../../features/improvements/ShareRun';
@@ -100,26 +101,12 @@ const NewTrainingUser: React.FC<FlashRunUserData> = ({ postId, onBack }) => {
   const [refreshKey, setRefreshKey] = useState(0);
 
   const toggleAttendance = (userId: number, originalStatus: string) => {
-    setEditedAttendance((prev) => {
-      const current = userId in prev ? prev[userId] : originalStatus === 'ATTENDED';
-      return {
-        ...prev,
-        [userId]: !current,
-      };
-    });
+    setEditedAttendance(prev => toggleEdit(prev, userId, originalStatus === 'ATTENDED'));
   };
 
   const saveAttendanceChanges = async () => {
-    const token = localStorage.getItem('accessToken') || 'null';
-    const payload = Object.entries(editedAttendance).map(([userId, isAttend]) => ({
-      userId: Number(userId),
-      isAttend,
-    }));
     try {
-      const base = `/run/training/post/${postId}`;
-      const endpoint =
-        postStatus === 'CLOSED' ? `${base}/fix-attendance` : `${base}/manual-attendance`;
-      await customAxios.patch(endpoint, payload, { headers: { Authorization: `${token}` } });
+      await writeAttendance('/run/training/post/' + postId, editedAttendance, postStatus === 'CLOSED' ? 'correct' : 'save');
       alert('출석 정보가 저장되었습니다.');
       setIsEditMode(false);
       setEditedAttendance({});
@@ -690,7 +677,7 @@ const NewTrainingUser: React.FC<FlashRunUserData> = ({ postId, onBack }) => {
         />
       )}
 
-      {activeTab === '명단' && <WaitingNames names={waitlist.queue?.waiting} />}
+      {activeTab === '명단' && <WaitingNames waitlist={waitlist} />}
       {waitlist.error && <p role="alert">{waitlist.error}</p>}
       </RunDetailTabs>
 

@@ -1,3 +1,4 @@
+import { writeAttendance, toggleAttendance as toggleEdit } from '@/shared/lib/attendance';
 import ShareRun from '../../features/improvements/ShareRun';
 import { useRecruitment, RecruitmentActions, groupPacers } from './Recruitment';
 import { useSwipeTabs } from '../../features/improvements/shared';
@@ -33,7 +34,7 @@ type ParticipantGroup = React.ComponentProps<typeof AttendanceList>['groupedPart
 
 const NewRegularRunUser: React.FC<FlashRunUserData> = ({ postId, onBack }) => {
   const navigate = useNavigate();
-  const { data: recruitment, reload: reloadRecruitment, error: recruitmentError } = useRecruitment(postId);
+  const { data: recruitment, reload: reloadRecruitment, error: recruitmentError, loadMore, loadingMore } = useRecruitment(postId);
 
   const [activeTab, setActiveTab] = useState<'소개' | '명단'>('소개');
   useEffect(() => { if (activeTab === '명단') void reloadRecruitment(); }, [activeTab]);
@@ -283,10 +284,7 @@ const NewRegularRunUser: React.FC<FlashRunUserData> = ({ postId, onBack }) => {
   };
 
   const toggleAttendance = (userId: number, originalStatus: string) => {
-    setEditedAttendance((prev) => {
-      const current = userId in prev ? prev[userId] : originalStatus === 'ATTENDED';
-      return { ...prev, [userId]: !current };
-    });
+    setEditedAttendance(prev => toggleEdit(prev, userId, originalStatus === 'ATTENDED'));
   };
 
   const handleEditAttempt = () => {
@@ -319,22 +317,8 @@ const NewRegularRunUser: React.FC<FlashRunUserData> = ({ postId, onBack }) => {
   };
 
   const saveAttendanceChanges = async () => {
-    const token = localStorage.getItem('accessToken') || 'null';
-    const payload = Object.entries(editedAttendance).map(([userId, isAttend]) => ({
-      userId: Number(userId),
-      isAttend,
-    }));
-
     try {
-      const endpoint =
-        postStatus === 'CLOSED' && userInfo.userRole === 'ADMIN'
-          ? `/run/regular/post/${postId}/fix-attendance` // ✅ 종료 후 ADMIN 전용
-          : `/run/regular/post/${postId}/manual-attendance`; // 기존 경로
-
-      await customAxios.patch(endpoint, payload, {
-        headers: { Authorization: `${token}` },
-      });
-
+      await writeAttendance('/run/regular/post/' + postId, editedAttendance, postStatus === 'CLOSED' ? 'correct' : 'save');
       alert('출석 정보가 저장되었습니다.');
       setIsEditMode(false);
       setEditedAttendance({});
@@ -523,10 +507,11 @@ const NewRegularRunUser: React.FC<FlashRunUserData> = ({ postId, onBack }) => {
         )}
 
         {activeTab === '명단' && (
+          <>
           <AttendanceList
             key={JSON.stringify(groupedParticipants)}
             groupedParticipants={groupedParticipants}
-            waiting={recruitment?.configured ? recruitment.waiting : undefined}
+            waiting={recruitment?.configured ? recruitment.queue.waiting : undefined}
 
             // 🔽 편집 모드 관련 props 전달
             isEditMode={isEditMode}
@@ -539,6 +524,8 @@ const NewRegularRunUser: React.FC<FlashRunUserData> = ({ postId, onBack }) => {
             // 🔽 ADMIN이면 버튼 노출
             canEdit={userInfo.userRole === 'ADMIN'}
           />
+          {recruitment?.queue.next != null && <button disabled={loadingMore} onClick={loadMore}>대기 명단 더 보기</button>}
+          </>
         )}
 
         <CommentSection

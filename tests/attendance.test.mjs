@@ -3,7 +3,7 @@ import { createServer as createHttpServer } from 'node:http';
 import { after, test } from 'node:test';
 import { createServer } from 'vite';
 
-const server = await createServer({ server: { middlewareMode: true, hmr: { server: createHttpServer() } }, appType: 'custom', logLevel: 'error' });
+const server = await createServer({ optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, hmr: { server: createHttpServer() } }, appType: 'custom', logLevel: 'error' });
 after(() => server.close());
 const { toggleAttendance, writeAttendance } = await server.ssrLoadModule('/src/shared/lib/attendance.ts');
 const { default: client } = await server.ssrLoadModule('/src/shared/lib/customAxios.ts');
@@ -15,7 +15,7 @@ test('수정한 회원만 마감 요청에 포함하고 실패 응답을 전달�
   client.defaults.adapter = async (config) => {
     requests++;
     assert.equal(config.url, '/run/event/post/1/close-with-attendance');
-    assert.deepEqual(JSON.parse(config.data), [{ userId: 7, isAttend: true }]);
+    assert.deepEqual(JSON.parse(config.data), [{ userId: 7, isAttend: true, previouslyAttended: false }]);
     return { config, data: { isSuccess: false, responseMessage: '변경 실패' }, headers: {}, status: 200, statusText: 'OK' };
   };
   await assert.rejects(writeAttendance('/run/event/post/1', changes, 'close'), /변경 실패/);

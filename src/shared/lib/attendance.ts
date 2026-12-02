@@ -10,7 +10,7 @@ export function toggleAttendance(edits: AttendanceEdits, id: number, attended: b
 }
 
 export async function writeAttendance(base: string, edits: AttendanceEdits, action: 'save' | 'correct' | 'close') {
-  const changes = Object.entries(edits).map(([userId, isAttend]) => ({ userId: Number(userId), isAttend }));
+  const changes = Object.entries(edits).map(([userId, isAttend]) => ({ userId: Number(userId), isAttend, previouslyAttended: !isAttend }));
   if (!changes.length && action !== 'close') return;
   const path = action === 'close' ? (changes.length ? 'close-with-attendance' : 'close')
     : action === 'correct' ? 'fix-attendance' : 'manual-attendance';
