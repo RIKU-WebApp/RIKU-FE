@@ -60,7 +60,7 @@ customAxios.interceptors.response.use(
     } else if (!error.response) {
       // 네트워크 오류인 경우 (서버 응답 없음)
       message = '네트워크 오류: 연결을 확인해주세요.';
-    } else if (error.response.status === 401) {
+    } else if (error.response.status === 401 && originalRequest?.url !== '/user/login') {
       //토큰 만료 라우팅 처리
       if (originalRequest && !originalRequest._retry) {
         originalRequest._retry = true;

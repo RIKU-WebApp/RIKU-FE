@@ -95,6 +95,20 @@ function AdminPage() {
     return () => { current = false; };
   }, [term, loadAttempt]);
 
+  async function undoRenewal(member: Member) {
+    if (!window.confirm(member.userName + '님의 학기 연장 확정을 취소할까요? 회원 등급은 회원 관리에서 변경할 수 있습니다.')) return;
+    setConfirming(true);
+    try {
+      const { data } = await customAxios.delete('/admin/renewals/' + term + '/' + encodeURIComponent(member.studentId));
+      if (!data.isSuccess) throw new Error(data.responseMessage);
+      setConfirmed(previous => { const ids = new Set(previous); ids.delete(member.studentId); return ids; });
+    } catch (error) {
+      alert((error as { message?: string }).message || '연장 확정 취소에 실패했습니다.');
+    } finally {
+      setConfirming(false);
+    }
+  }
+
   async function confirmRenewal(member: Member) {
     const promotion = member.userRole === 'NEW_MEMBER' ? '\n확정하면 일반 부원으로 승급합니다.' : '';
     if (!window.confirm(`${member.userName} (${member.studentId})님의 ${termLabel(term)} 연장을 확정할까요?${promotion}`)) return;
@@ -341,7 +355,7 @@ function AdminPage() {
                   />
                 </td>
                 {term && <td className="px-4 py-2 border-b whitespace-nowrap">
-                  {confirmed?.has(member.studentId) ? '확정 완료' : member.userRole === 'INACTIVE' ? '—' :
+                  {confirmed?.has(member.studentId) ? <button type="button" className="underline" disabled={confirming} onClick={() => undoRenewal(member)}>확정 취소</button> : member.userRole === 'INACTIVE' ? '—' :
                     <button type="button" className="text-kuDarkGreen underline disabled:text-gray-400"
                       title={pendingMembers.has(member.studentId) ? '회원 정보 변경을 먼저 저장하거나 초기화해 주세요.' : undefined}
                       disabled={!confirmed || confirming || pendingMembers.has(member.studentId)}

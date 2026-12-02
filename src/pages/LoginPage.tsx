@@ -9,6 +9,7 @@ function LoginPage() {
     setID,
     password,
     setPassword,
+    needsPassword, newPassword, setNewPassword,
     handleKeyDown,
     handleLoginClick,
     isLoginBtnValid,
@@ -44,6 +45,13 @@ function LoginPage() {
             onKeyDown={handleKeyDown}
           />
         </div>
+        {needsPassword && (
+          <label className="block mb-4">임시 비밀번호를 대신할 새 비밀번호
+            <input type="password" autoComplete="new-password" value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)} onKeyDown={handleKeyDown}
+              className="w-full px-4 py-2 border rounded-md" placeholder="영문, 숫자, 특수문자 포함 8~20자" />
+          </label>
+        )}
         {/* 로그인 버튼 */}
         <button
           className={`w-full py-2 ${

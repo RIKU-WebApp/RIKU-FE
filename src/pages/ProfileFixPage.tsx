@@ -128,6 +128,7 @@ function ProfileFixPage() {
   const [userProfileImageUrl, setUserProfileImageUrl] = useState(''); //유저 프로필 이미지 url
 
   //비밀번호 유효성 검사 관련
+  const [currentPassword, setCurrentPassword] = useState('');
   const [password, setPassword] = useState(''); //비밀번호
   const [isPasswordValid, setIsPasswordValid] = useState(false);
   const [passwordError, setPasswordError] = useState('');
@@ -149,7 +150,10 @@ function ProfileFixPage() {
 
     if (telNum) formData.append('phone', telNum);
     if (selectedImage) formData.append('userProfileImg', selectedImage);
-    if (password !== '') formData.append('password', password); //비밀번호가 공백이라면, 빈 채로 보내줘야 함
+    if (password !== '') {
+      formData.append('currentPassword', currentPassword);
+      formData.append('password', password);
+    } //비밀번호가 공백이라면, 빈 채로 보내줘야 함
 
     try {
       const accessToken = localStorage.getItem('accessToken') || ''; //localStorage에 저장된 accessToken 값이 없으면 ''으로 초기화
@@ -213,7 +217,7 @@ function ProfileFixPage() {
   }, []);
 
   //저장하기 전에 필수 form이 다 채워졌나 확인하는 변수들 (전화번호를 제외한 모든 form이 채워져 있어야 함), 그리고 이를 검증하는 isFormsValid() 함수
-  const isPasswordFormValid = password.trim() === '' || isPasswordValid;
+  const isPasswordFormValid = password.trim() === '' || (isPasswordValid && currentPassword.length > 0);
 
   function isFormsValid() {
     //비번도 비어있는 상태이고, 프사 선택도 안했다면, 가차없이 false 반환
@@ -317,13 +321,14 @@ function ProfileFixPage() {
             />
             <InputField label="학번(ID)" value={studentID} onChange={setStudentID} disabled />
             <InputField
-              label="비밀번호"
+              label="새 비밀번호"
               value={password}
               onChange={handlePasswordChange}
               password={true}
               hasError={!isPasswordValid && password.length > 0}
               errorMessage={passwordError}
             />
+            {password && <InputField label="현재 비밀번호" value={currentPassword} onChange={setCurrentPassword} password />}
           </div>
 
           {/* 저장 버튼 */}
