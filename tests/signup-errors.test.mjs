@@ -4,7 +4,7 @@ import { after, test } from 'node:test';
 import { AxiosError } from 'axios';
 import { createServer } from 'vite';
 
-const vite = await createServer({
+const vite = await createServer({ optimizeDeps: { noDiscovery: true, include: [] },
   server: { middlewareMode: true, hmr: { server: createHttpServer() } },
   appType: 'custom',
   logLevel: 'error',

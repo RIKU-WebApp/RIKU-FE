@@ -3,7 +3,7 @@ import { createServer as createHttpServer } from 'node:http';
 import { after, beforeEach, test } from 'node:test';
 import { createServer } from 'vite';
 
-const server = await createServer({
+const server = await createServer({ optimizeDeps: { noDiscovery: true, include: [] },
   server: { middlewareMode: true, hmr: { server: createHttpServer() } },
   appType: 'custom',
   logLevel: 'error',
