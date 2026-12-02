@@ -1,3 +1,4 @@
+import { utcDate as runInstant } from '@/features/improvements/shared';
 import { ProfileName } from '../../features/improvements/MemberProfile';
 import React, { useState, useImperativeHandle, forwardRef } from 'react';
 import { FaCheckCircle } from 'react-icons/fa';
@@ -90,7 +91,7 @@ const EditableAttendanceList = forwardRef<
           // 시작 전 일반 사용자 편집 제한
           if (postDate) {
             const now = new Date();
-            const postKST = new Date(new Date(postDate).getTime() + 9 * 60 * 60 * 1000);
+            const postKST = runInstant(postDate);
             if (now < postKST) {
               alert('참가자의 출석 여부는 집합 시간부터 수정할 수 있습니다.');
               return;

@@ -49,6 +49,7 @@ const FlashRunAdmin: React.FC<FlashRunAdminData> = ({
   postimgurl,
 }) => {
   const [attendanceEdits, setAttendanceEdits] = useState<AttendanceEdits>({});
+  useEffect(() => { setAttendanceEdits({}); }, [postId]);
   const [activeTab, setActiveTab] = useState<'소개' | '명단'>('소개');
   const waitlist = useRunQueue('flash', postId, activeTab);
   const [isModalOpen, setIsModalOpen] = useState(false);

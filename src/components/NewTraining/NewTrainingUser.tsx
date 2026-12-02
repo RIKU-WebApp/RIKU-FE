@@ -1,3 +1,4 @@
+import { utcDate as runInstant } from '@/features/improvements/shared';
 import { writeAttendance, toggleAttendance as toggleEdit } from '@/shared/lib/attendance';
 import { SignupStatus, groupSignupLabel } from '../../features/improvements/RunSignup';
 import { useRunQueue, WaitingNames } from '../../features/improvements/RunWaitlist';
@@ -429,7 +430,7 @@ const NewTrainingUser: React.FC<FlashRunUserData> = ({ postId, onBack }) => {
 
   const handleEditAttempt = () => {
     const now = new Date(); // 현재 로컬 시간
-    const postDateKST = new Date(new Date(date).getTime() + 9 * 60 * 60 * 1000);
+    const postDateKST = runInstant(date);
 
     if (now < postDateKST) {
       alert('참가자의 출석 여부는 집합 시간부터 수정할 수 있습니다.');

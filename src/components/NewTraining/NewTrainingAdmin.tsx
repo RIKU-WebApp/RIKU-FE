@@ -1,3 +1,4 @@
+import { utcDate as runInstant } from '@/features/improvements/shared';
 import { toggleAttendance as toggleEdit, writeAttendance } from '@/shared/lib/attendance';
 import { useRunQueue, WaitingNames } from '../../features/improvements/RunWaitlist';
 import ShareRun from '../../features/improvements/ShareRun';
@@ -331,7 +332,7 @@ const NewTrainingAdmin: React.FC<Props> = ({ postId, onBack }) => {
   // 명단 수정 조건 검사 후 진입 함수
   const handleEditAttempt = () => {
     const now = new Date(); // 현재 로컬 시간
-    const postDateKST = new Date(new Date(date).getTime() + 9 * 60 * 60 * 1000);
+    const postDateKST = runInstant(date);
 
     if (now < postDateKST) {
       alert('참가자의 출석 여부는 집합 시간부터 수정할 수 있습니다.');

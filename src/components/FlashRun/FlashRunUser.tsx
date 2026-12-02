@@ -54,6 +54,7 @@ const FlashRunUser: React.FC<FlashRunUserData> = ({
 }) => {
   const navigate = useNavigate();
   const [attendanceEdits, setAttendanceEdits] = useState<AttendanceEdits>({});
+  useEffect(() => { setAttendanceEdits({}); }, [postId]);
   const [activeTab, setActiveTab] = useState<'소개' | '명단'>('소개');
   const waitlist = useRunQueue('flash', postId, activeTab);
   const [code, setCode] = useState(''); // 출석 코드

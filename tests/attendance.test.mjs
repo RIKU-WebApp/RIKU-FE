@@ -22,3 +22,10 @@ test('수정한 회원만 마감 요청에 포함하고 실패 응답을 전달�
   await writeAttendance('/run/event/post/1', {}, 'save');
   assert.equal(requests, 1);
 });
+
+test('명시된 UTC 오프셋과 서버 기본 UTC 시각에서 출석을 같은 순간에 연다', async () => {
+  const { utcDate } = await server.ssrLoadModule('/src/features/improvements/shared.tsx');
+  const instant = utcDate('2026-12-02T09:00:00').getTime();
+  assert.equal(instant, Date.parse('2026-12-02T09:00:00Z'));
+  assert.equal(instant, utcDate('2026-12-02T18:00:00+09:00').getTime());
+});
