@@ -7,9 +7,9 @@ type Status = keyof typeof statusLabels;
 
 interface Inquiry {
   id: number;
-  studentId: string;
-  name: string;
-  major: string;
+  studentId: string | null;
+  name: string | null;
+  major: string | null;
   phone: string | null;
   status: Status;
   createdAt: string;
@@ -60,12 +60,15 @@ function InquiryCard({
       const updated = await request<Inquiry>('patch', `/admin/password-inquiries/${inquiry.id}`, {
         status,
       });
+      setMember(undefined);
+      setPassword('');
       onUpdate(updated);
     });
   }
 
   function lookupMember() {
     void run(async () => {
+      if (!inquiry.name || !inquiry.studentId) return;
       const rows = await request<Member[]>(
         'get',
         `/admin/user/search?name=${encodeURIComponent(inquiry.name)}`
@@ -107,11 +110,15 @@ function InquiryCard({
         </time>
         <span className="role-pill">{statusLabels[inquiry.status]}</span>
       </div>
-      <h3>
-        {inquiry.name} · {inquiry.studentId}
-      </h3>
-      <p>신청 학과 · {inquiry.major}</p>
-      <p>신청 전화번호 · {inquiry.phone || '미입력'}</p>
+      {inquiry.status === 'COMPLETED' ? (
+        <h3>처리 완료된 문의 #{inquiry.id}</h3>
+      ) : (
+        <>
+          <h3>{inquiry.name} ({inquiry.studentId})</h3>
+          <p>신청 학과 {inquiry.major}</p>
+          <p>신청 전화번호 {inquiry.phone || '미입력'}</p>
+        </>
+      )}
       {inquiry.status !== 'COMPLETED' && !member && (
         <button className="riku-link" disabled={busy} onClick={lookupMember}>
           가입 정보 확인
@@ -121,9 +128,9 @@ function InquiryCard({
         <div className="riku-group mt-4">
           <h3>회원가입 정보</h3>
           <p>
-            {member.name} · {member.studentId} · {member.major}
+            {member.name} / {member.studentId} / {member.major}
           </p>
-          <p>등록 전화번호 · {member.phoneNumber || '미등록'}</p>
+          <p>등록 전화번호 / {member.phoneNumber || '미등록'}</p>
           <p className="riku-muted">
             등록된 연락처나 기존 동아리 연락망으로 본인을 확인한 뒤 발급해 주세요.
           </p>
@@ -142,7 +149,7 @@ function InquiryCard({
             확인한 본인에게 전달해 주세요. 화면을 벗어나면 다시 볼 수 없습니다.
           </p>
           <p className="riku-muted">
-            로그인 후 마이페이지의 ‘프로필 수정’에서 새 비밀번호로 변경하도록 안내해 주세요.
+            한 시간 안에 임시 비밀번호로 로그인하고 새 비밀번호를 설정하도록 안내해 주세요.
           </p>
           <button
             className="riku-link"
@@ -151,7 +158,7 @@ function InquiryCard({
               setMember(undefined);
             }}
           >
-            전달 완료 · 비밀번호 닫기
+            전달 완료 / 비밀번호 닫기
           </button>
         </div>
       )}

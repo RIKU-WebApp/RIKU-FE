@@ -42,7 +42,7 @@ export function RunJoinButton({ waitlist, onJoin }: {
     }
   }
   const singleGroup = groups.length === 1 ? groups[0].name : undefined;
-  const waiting = singleGroup ? queue?.waitingByGroup?.[singleGroup] : queue?.waiting.length;
+  const waiting = singleGroup ? queue?.waitingByGroup?.[singleGroup] : queue?.totalWaiting;
   const status = <SignupStatus remaining={seats?.total} group={singleGroup} waiting={groups.length > 1 ? undefined : waiting} />;
   return <div className="mx-auto mb-2 mt-8 w-[min(327px,90vw)]">
     {status}

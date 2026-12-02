@@ -67,6 +67,10 @@ export function getRefreshToken() {
   return getStoredAuthToken(AUTH_STORAGE_KEYS.refreshToken);
 }
 
+export function getSignedInUserId() {
+  return localStorage.getItem(AUTH_STORAGE_KEYS.myId);
+}
+
 export function saveAuthResult(result: AuthResult) {
   localStorage.setItem(AUTH_STORAGE_KEYS.accessToken, result.jwtInfo.accessToken);
   localStorage.setItem(AUTH_STORAGE_KEYS.refreshToken, result.jwtInfo.refreshToken);
@@ -96,22 +100,26 @@ async function requestReissueToken() {
       refreshToken,
     });
 
-    if (!response.data.isSuccess || !response.data.result?.jwtInfo) {
-      clearAuthStorage();
-      return false;
-    }
-
+    if (getRefreshToken() !== refreshToken) return Boolean(getAccessToken());
+    if (!response.data.isSuccess || !response.data.result?.jwtInfo) return false;
     saveAuthResult(response.data.result);
     return true;
-  } catch {
-    clearAuthStorage();
+  } catch (error) {
+    if (getRefreshToken() !== refreshToken) return Boolean(getAccessToken());
+    if (axios.isAxiosError(error) && [401, 403].includes(error.response?.status ?? 0)) {
+      clearAuthStorage();
+    }
     return false;
   }
 }
 
 export function reissueToken() {
   if (!reissueTokenPromise) {
-    reissueTokenPromise = requestReissueToken().finally(() => {
+    const original = getRefreshToken();
+    const rotate = () => getRefreshToken() === original ? requestReissueToken() : Promise.resolve(Boolean(getAccessToken()));
+    const task = async (): Promise<boolean> => globalThis.navigator?.locks
+      ? await navigator.locks.request('riku-refresh', rotate) : await rotate();
+    reissueTokenPromise = task().finally(() => {
       reissueTokenPromise = null;
     });
   }
@@ -120,15 +128,21 @@ export function reissueToken() {
 }
 
 export async function logout() {
-  const refreshToken = getRefreshToken();
-
-  try {
-    if (refreshToken) {
-      await authAxios.post(AUTH_ENDPOINTS.logout, { refreshToken });
-    }
-  } catch {
-    // 서버 로그아웃에 실패해도 현재 브라우저의 인증 정보는 반드시 제거한다.
-  } finally {
+  const userId = getSignedInUserId();
+  const revoke = async () => {
+    if (getSignedInUserId() !== userId) return;
+    const refreshToken = getRefreshToken();
     clearAuthStorage();
-  }
+    if (refreshToken) {
+      try {
+        await authAxios.post(AUTH_ENDPOINTS.logout, { refreshToken });
+      } catch {
+        // 이미 이 브라우저에서 세션을 제거했다.
+      }
+    }
+  };
+
+  if (reissueTokenPromise) await reissueTokenPromise;
+  if (globalThis.navigator?.locks) await navigator.locks.request('riku-refresh', revoke);
+  else await revoke();
 }

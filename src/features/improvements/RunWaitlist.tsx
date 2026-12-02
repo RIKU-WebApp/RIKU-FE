@@ -1,43 +1,65 @@
 import { availableSeats } from './availableSeats';
 import { TotalCapacityInput } from './TotalCapacityInput';
 import { PaceGroups, fromPlan, appendPlans, type GroupRow, type PacePlan } from './PaceGroups';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { request, errorMessage } from './shared';
 
 type Type = 'flash' | 'event' | 'training';
-interface Queue { capacity: number | null; waiting: string[]; mine: boolean; groups: PacePlan[]; usedByGroup?: Record<string, number>; waitingByGroup?: Record<string, number> }
+interface Queue { next?: number | null; totalWaiting: number; capacity: number | null; waiting: string[]; mine: boolean; groups: PacePlan[]; usedByGroup?: Record<string, number>; waitingByGroup?: Record<string, number> }
 const path = (type: Type, id: string | number) => '/run/' + type + '/post/' + id + '/waitlist';
 
 export function useRunQueue(type: Type, id: string | number | undefined, tab: string) {
   const [queue, setQueue] = useState<Queue>();
   const [error, setError] = useState('');
+  const [loadingMore, setLoadingMore] = useState(false);
+  const epoch = useRef(0);
+  const loading = useRef(false);
   useEffect(() => {
+    setQueue(undefined);
     let active = true;
     async function load() {
       if (!id) return;
+      const version = ++epoch.current;
       try {
-        const result = await request<Queue>('get', path(type, id));
-        if (active) { setQueue(result); setError(''); }
-      } catch (e) { if (active) setError(errorMessage(e)); }
+        const result = await request<Queue>('get', path(type, id) + '/page');
+        if (active && epoch.current === version) { setQueue(result); setError(''); }
+      } catch (e) { if (active && epoch.current === version) setError(errorMessage(e)); }
     }
     void load();
     window.addEventListener('focus', load);
-    return () => { active = false; window.removeEventListener('focus', load); };
+    return () => { active = false; epoch.current++; window.removeEventListener('focus', load); };
   }, [type, id, tab]);
+  async function more() {
+    const cursor = queue?.next;
+    if (!id || cursor == null || loading.current) return;
+    const version = epoch.current;
+    loading.current = true;
+    setLoadingMore(true);
+    try {
+      const page = await request<Queue>('get', path(type, id) + '/page?after=' + cursor);
+      if (epoch.current === version) {
+        setQueue(prev => prev?.next === cursor ? { ...page, waiting: [...prev.waiting, ...page.waiting] } : prev);
+        setError('');
+      }
+    } catch (e) { if (epoch.current === version) setError(errorMessage(e)); }
+    finally { loading.current = false; setLoadingMore(false); }
+  }
   async function leave() {
     if (!id) return;
     try { await request('delete', path(type, id) + '/me'); window.location.reload(); }
     catch (e) { setError(errorMessage(e)); }
   }
   const seats = queue?.usedByGroup ? availableSeats(queue.capacity, queue.groups, queue.usedByGroup) : undefined;
-  return { queue, leave, error, seats };
+  return { queue, leave, error, seats, more, loadingMore };
 }
 
-export function WaitingNames({ names }: { names?: string[] }) {
+export function WaitingNames({ waitlist }: { waitlist: ReturnType<typeof useRunQueue> }) {
+  const names = waitlist.queue?.waiting;
   if (!names?.length) return null;
   return <section className="mx-auto w-full max-w-[335px] py-4 text-left">
     <h3 className="mb-2 font-semibold">대기명단</h3>
     <ol>{names.map((name, i) => <li key={i} className="py-1">{name}</li>)}</ol>
+    {waitlist.queue?.next != null && <button disabled={waitlist.loadingMore} onClick={waitlist.more}>대기 명단 더 보기</button>}
   </section>;
 }
 
@@ -53,7 +75,7 @@ export function useCapacityInput(type: Type, id?: string) {
     let active = true;
     setLoaded(false);
     setDirty(false);
-    void request<Queue>('get', path(type, id)).then(data => {
+    void request<Queue>('get', path(type, id) + '/page').then(data => {
       if (active) { setGroups((data.groups ?? []).map(fromPlan)); setValue(data.capacity?.toString() ?? ''); setLoaded(true); setError(''); }
     }).catch(e => { if (active) setError(errorMessage(e)); });
     return () => { active = false; };

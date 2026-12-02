@@ -1,3 +1,5 @@
+import { utcDate as runInstant } from '@/features/improvements/shared';
+import { writeAttendance, toggleAttendance as toggleEdit } from '@/shared/lib/attendance';
 import { SignupStatus, groupSignupLabel } from '../../features/improvements/RunSignup';
 import { useRunQueue, WaitingNames } from '../../features/improvements/RunWaitlist';
 import ShareRun from '../../features/improvements/ShareRun';
@@ -100,26 +102,12 @@ const NewTrainingUser: React.FC<FlashRunUserData> = ({ postId, onBack }) => {
   const [refreshKey, setRefreshKey] = useState(0);
 
   const toggleAttendance = (userId: number, originalStatus: string) => {
-    setEditedAttendance((prev) => {
-      const current = userId in prev ? prev[userId] : originalStatus === 'ATTENDED';
-      return {
-        ...prev,
-        [userId]: !current,
-      };
-    });
+    setEditedAttendance(prev => toggleEdit(prev, userId, originalStatus === 'ATTENDED'));
   };
 
   const saveAttendanceChanges = async () => {
-    const token = localStorage.getItem('accessToken') || 'null';
-    const payload = Object.entries(editedAttendance).map(([userId, isAttend]) => ({
-      userId: Number(userId),
-      isAttend,
-    }));
     try {
-      const base = `/run/training/post/${postId}`;
-      const endpoint =
-        postStatus === 'CLOSED' ? `${base}/fix-attendance` : `${base}/manual-attendance`;
-      await customAxios.patch(endpoint, payload, { headers: { Authorization: `${token}` } });
+      await writeAttendance('/run/training/post/' + postId, editedAttendance, postStatus === 'CLOSED' ? 'correct' : 'save');
       alert('출석 정보가 저장되었습니다.');
       setIsEditMode(false);
       setEditedAttendance({});
@@ -288,19 +276,14 @@ const NewTrainingUser: React.FC<FlashRunUserData> = ({ postId, onBack }) => {
     try {
       const token = localStorage.getItem('accessToken') || 'null';
       const res = await customAxios.patch(
-        `/run/training/post/${postId}/join${!isCancel ? `?group=${selectedGroup}` : ''}`,
+        '/run/training/post/' + postId + '/join',
         {},
-        { headers: { Authorization: `${token}` } }
+        { params: { group: isCancel ? undefined : selectedGroup, participating: !isCancel }, headers: { Authorization: token } }
       );
 
       if (res.data.isSuccess) {
         if (waitlist.queue?.capacity != null || waitlist.queue?.groups?.length || res.data.result?.message === '대기명단에 등록되었습니다.') { window.location.reload(); return; }
-        const result = res.data.result;
-
-        const myInfo = result.userInfo;
-        const updatedGroup = result.groupedParticipants;
-
-        setGroupedParticipants(updatedGroup);
+        await fetchParticipantsInfo();
 
         if (isCancel) {
           setUserStatus('');
@@ -447,7 +430,7 @@ const NewTrainingUser: React.FC<FlashRunUserData> = ({ postId, onBack }) => {
 
   const handleEditAttempt = () => {
     const now = new Date(); // 현재 로컬 시간
-    const postDateKST = new Date(new Date(date).getTime() + 9 * 60 * 60 * 1000);
+    const postDateKST = runInstant(date);
 
     if (now < postDateKST) {
       alert('참가자의 출석 여부는 집합 시간부터 수정할 수 있습니다.');
@@ -695,7 +678,7 @@ const NewTrainingUser: React.FC<FlashRunUserData> = ({ postId, onBack }) => {
         />
       )}
 
-      {activeTab === '명단' && <WaitingNames names={waitlist.queue?.waiting} />}
+      {activeTab === '명단' && <WaitingNames waitlist={waitlist} />}
       {waitlist.error && <p role="alert">{waitlist.error}</p>}
       </RunDetailTabs>
 

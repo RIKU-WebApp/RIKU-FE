@@ -84,7 +84,7 @@ function NewTrainingEdit() {
         setParticipants(result.participantsNum ?? 0);
         setCoursePreviews(result.attachmentUrls || []);
         setDateTime(original.load(result.date, result.attachmentUrls));
-        const config = await customAxios.get('/run/training/post/' + postId + '/waitlist');
+        const config = await customAxios.get('/run/training/post/' + postId + '/waitlist/page');
         const plans: PacePlan[] = config.data.result.groups ?? [];
         const assigned = result.pacers as {group:string; pacerId:number; distance:string; pace:string}[];
         const rows = plans.length ? plans.map(plan => ({...fromPlan(plan), distance: plan.distanceKm + ' km'}))
@@ -190,6 +190,7 @@ function NewTrainingEdit() {
     try {
       const token = localStorage.getItem('accessToken') || 'null';
       const formData = new FormData();
+      if (original.changedPhotos(coursePreviews) && coursePreviews.length === 0) formData.append('clearAttachments', 'true');
       if (editedFit !== undefined) formData.append('showFullImage', String(editedFit));
       limit.append(formData);
       if (groupsChanged) {

@@ -1,3 +1,5 @@
+import { utcDate as runInstant } from '@/features/improvements/shared';
+import { toggleAttendance as toggleEdit, writeAttendance } from '@/shared/lib/attendance';
 import ShareRun from '../../features/improvements/ShareRun';
 import { useRecruitment, RecruitmentActions, groupPacers } from './Recruitment';
 import { useSwipeTabs } from '../../features/improvements/shared';
@@ -47,7 +49,7 @@ interface Props {
 
 const NewRegularRunAdmin: React.FC<Props> = ({ postId, onBack }) => {
   const navigate = useNavigate();
-  const { data: recruitment, reload: reloadRecruitment, error: recruitmentError } = useRecruitment(postId);
+  const { data: recruitment, reload: reloadRecruitment, error: recruitmentError, loadMore, loadingMore } = useRecruitment(postId);
 
   const [activeTab, setActiveTab] = useState<'소개' | '명단'>('소개');
   useEffect(() => { if (activeTab === '명단') void reloadRecruitment(); }, [activeTab]);
@@ -173,40 +175,13 @@ const NewRegularRunAdmin: React.FC<Props> = ({ postId, onBack }) => {
     if (!code) return;
 
     try {
-      const token = localStorage.getItem('accessToken') || 'null';
-
-      //수정된 출석 정보가 있다면 먼저 저장
-      if (Object.keys(editedAttendance).length > 0) {
-        const payload = Object.entries(editedAttendance).map(([userId, isAttend]) => ({
-          userId: Number(userId),
-          isAttend,
-        }));
-
-        await customAxios.patch(`/run/regular/post/${postId}/manual-attendance`, payload, {
-          headers: { Authorization: `${token}` },
-        });
-
-        setEditedAttendance({});
-        setIsEditMode(false);
-      }
-
-      // 출석 종료 처리
-      const response = await customAxios.patch(
-        `/run/regular/post/${postId}/close`,
-        {},
-        {
-          headers: { Authorization: `${token}` },
-        }
-      );
-
-      if (response.data.isSuccess) {
-        setIsFinished(true);
-        setPostStatus('CLOSED');
-        setIsModalOpen(false);
-        alert('출석이 종료되었습니다.');
-      } else {
-        setError(response.data.responseMessage);
-      }
+      await writeAttendance('/run/regular/post/' + postId, editedAttendance, 'close');
+      setEditedAttendance({});
+      setIsEditMode(false);
+      setIsFinished(true);
+      setPostStatus('CLOSED');
+      setIsModalOpen(false);
+      alert('출석이 종료되었습니다.');
     } catch (error) {
       console.error(error);
       setError('출석 종료 처리에 실패했습니다.');
@@ -282,35 +257,12 @@ const NewRegularRunAdmin: React.FC<Props> = ({ postId, onBack }) => {
   const [editedAttendance, setEditedAttendance] = useState<{ [userId: number]: boolean }>({});
 
   const toggleAttendance = (userId: number, originalStatus: string) => {
-    setEditedAttendance((prev) => {
-      const current = userId in prev ? prev[userId] : originalStatus === 'ATTENDED';
-      return {
-        ...prev,
-        [userId]: !current,
-      };
-    });
+    setEditedAttendance((prev) => toggleEdit(prev, userId, originalStatus === 'ATTENDED'));
   };
 
   const saveAttendanceChanges = async () => {
-    const token = localStorage.getItem('accessToken') || 'null';
-    const payload = Object.entries(editedAttendance).map(([userId, isAttend]) => ({
-      userId: Number(userId),
-      isAttend,
-    }));
-
     try {
-      // ADMIN + CLOSED => fix-attendance 사용
-      if (postStatus === 'CLOSED' && userInfo.userRole === 'ADMIN') {
-        await customAxios.patch(`/run/regular/post/${postId}/fix-attendance`, payload, {
-          headers: { Authorization: `${token}` },
-        });
-      } else {
-        // 기존 경로
-        await customAxios.patch(`/run/regular/post/${postId}/manual-attendance`, payload, {
-          headers: { Authorization: `${token}` },
-        });
-      }
-
+      await writeAttendance('/run/regular/post/' + postId, editedAttendance, postStatus === 'CLOSED' ? 'correct' : 'save');
       alert('출석 정보가 저장되었습니다.');
       setIsEditMode(false);
       setEditedAttendance({});
@@ -357,7 +309,7 @@ const NewRegularRunAdmin: React.FC<Props> = ({ postId, onBack }) => {
   // 명단 수정 조건 검사 함수
   const handleEditAttempt = () => {
     const now = new Date(); // 현재 로컬 시간
-    const postDateKST = new Date(new Date(date).getTime() + 9 * 60 * 60 * 1000);
+    const postDateKST = runInstant(date);
 
     if (now < postDateKST) {
       alert('참가자의 출석 여부는 집합 시간부터 수정할 수 있습니다.');
@@ -641,7 +593,7 @@ const NewRegularRunAdmin: React.FC<Props> = ({ postId, onBack }) => {
           <>
             <AttendanceList
               groupedParticipants={groupedParticipants}
-            waiting={recruitment?.configured ? recruitment.waiting : undefined}
+            waiting={recruitment?.configured ? recruitment.queue.waiting : undefined}
 
               isEditMode={isEditMode}
               editedAttendance={editedAttendance}
@@ -652,6 +604,7 @@ const NewRegularRunAdmin: React.FC<Props> = ({ postId, onBack }) => {
 
               canEdit={userInfo.userRole === 'ADMIN'}
             />
+          {recruitment?.queue.next != null && <button disabled={loadingMore} onClick={loadMore}>대기 명단 더 보기</button>}
           </>
         )}
 

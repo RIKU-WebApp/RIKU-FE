@@ -1,3 +1,5 @@
+import { utcDate as runInstant } from '@/features/improvements/shared';
+import { toggleAttendance as toggleEdit, writeAttendance } from '@/shared/lib/attendance';
 import { useRunQueue, WaitingNames } from '../../features/improvements/RunWaitlist';
 import ShareRun from '../../features/improvements/ShareRun';
 import React, { useState, useEffect, useRef } from 'react';
@@ -87,26 +89,12 @@ const NewTrainingAdmin: React.FC<Props> = ({ postId, onBack }) => {
   });
 
   const toggleAttendance = (userId: number, originalStatus: string) => {
-    setEditedAttendance((prev) => {
-      const current = userId in prev ? prev[userId] : originalStatus === 'ATTENDED';
-      return {
-        ...prev,
-        [userId]: !current,
-      };
-    });
+    setEditedAttendance((prev) => toggleEdit(prev, userId, originalStatus === 'ATTENDED'));
   };
 
   const saveAttendanceChanges = async () => {
-    const token = localStorage.getItem('accessToken') || 'null';
-    const payload = Object.entries(editedAttendance).map(([userId, isAttend]) => ({
-      userId: Number(userId),
-      isAttend,
-    }));
     try {
-      const base = `/run/training/post/${postId}`;
-      const endpoint =
-        postStatus === 'CLOSED' ? `${base}/fix-attendance` : `${base}/manual-attendance`;
-      await customAxios.patch(endpoint, payload, { headers: { Authorization: `${token}` } });
+      await writeAttendance('/run/training/post/' + postId, editedAttendance, postStatus === 'CLOSED' ? 'correct' : 'save');
       alert('출석 정보가 저장되었습니다.');
       setIsEditMode(false);
       setEditedAttendance({});
@@ -259,37 +247,14 @@ const NewTrainingAdmin: React.FC<Props> = ({ postId, onBack }) => {
     if (!code) return;
 
     try {
-      const token = localStorage.getItem('accessToken') || 'null';
-
-      if (Object.keys(editedAttendance).length > 0) {
-        const payload = Object.entries(editedAttendance).map(([userId, isAttend]) => ({
-          userId: Number(userId),
-          isAttend,
-        }));
-        const base = `/run/training/post/${postId}`;
-        const endpoint =
-          postStatus === 'CLOSED' ? `${base}/fix-attendance` : `${base}/manual-attendance`;
-        await customAxios.patch(endpoint, payload, { headers: { Authorization: `${token}` } });
-        setEditedAttendance({});
-        setIsEditMode(false);
-      }
-
-      const response = await customAxios.patch(
-        `/run/training/post/${postId}/close`,
-        {},
-        {
-          headers: { Authorization: `${token}` },
-        }
-      );
-      if (response.data.isSuccess) {
-        setIsFinished(true);
-        setPostStatus('CLOSED');
-        setIsModalOpen(false);
-        alert('출석이 종료되었습니다.');
-        await refetchPost();
-      } else {
-        setError(response.data.responseMessage);
-      }
+      await writeAttendance('/run/training/post/' + postId, editedAttendance, 'close');
+      setEditedAttendance({});
+      setIsEditMode(false);
+      setIsFinished(true);
+      setPostStatus('CLOSED');
+      setIsModalOpen(false);
+      alert('출석이 종료되었습니다.');
+      await refetchPost();
     } catch (error) {
       console.error(error);
       setError('출석 종료 처리에 실패했습니다.');
@@ -367,7 +332,7 @@ const NewTrainingAdmin: React.FC<Props> = ({ postId, onBack }) => {
   // 명단 수정 조건 검사 후 진입 함수
   const handleEditAttempt = () => {
     const now = new Date(); // 현재 로컬 시간
-    const postDateKST = new Date(new Date(date).getTime() + 9 * 60 * 60 * 1000);
+    const postDateKST = runInstant(date);
 
     if (now < postDateKST) {
       alert('참가자의 출석 여부는 집합 시간부터 수정할 수 있습니다.');
@@ -724,7 +689,7 @@ const NewTrainingAdmin: React.FC<Props> = ({ postId, onBack }) => {
         />
       )}
 
-      {activeTab === '명단' && <WaitingNames names={waitlist.queue?.waiting} />}
+      {activeTab === '명단' && <WaitingNames waitlist={waitlist} />}
       {waitlist.error && <p role="alert">{waitlist.error}</p>}
       </RunDetailTabs>
 

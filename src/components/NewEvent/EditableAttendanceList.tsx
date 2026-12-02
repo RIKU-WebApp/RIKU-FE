@@ -1,7 +1,9 @@
+import { utcDate as runInstant } from '@/features/improvements/shared';
 import { ProfileName } from '../../features/improvements/MemberProfile';
 import React, { useState, useImperativeHandle, forwardRef } from 'react';
 import { FaCheckCircle } from 'react-icons/fa';
-import customAxios from '@/shared/lib/customAxios';
+import { toggleAttendance as toggleEdit, writeAttendance } from '@/shared/lib/attendance';
+import type { AttendanceEdits } from '@/shared/lib/attendance';
 import peopleimg from '@assets/people_darkgreen.svg';
 
 export interface User {
@@ -12,7 +14,8 @@ export interface User {
 }
 
 export interface EditableAttendanceListHandle {
-  saveAttendance: () => Promise<void>;
+  getChanges: () => AttendanceEdits;
+  acceptChanges: () => void;
 }
 
 interface EditableAttendanceListProps {
@@ -35,7 +38,7 @@ const EditableAttendanceList = forwardRef<
     {
       postId,
       runType,
-      users,
+      users: savedUsers,
       onUsersChange,
       onSaveComplete,
       canEdit,
@@ -47,48 +50,34 @@ const EditableAttendanceList = forwardRef<
   ) => {
     const [editMode, setEditMode] = useState(false);
 
-    const handleToggle = (userId: number) => {
-      const updated = users.map((user): User => {
-        if (user.userId !== userId) return user;
+    const [edits, setEdits] = useState<AttendanceEdits>({});
+    const users = savedUsers.map((user): User => user.userId in edits
+      ? { ...user, status: edits[user.userId] ? 'ATTENDED' : 'ABSENT' }
+      : user);
 
-        const next = user.status === 'ATTENDED' ? 'ABSENT' : 'ATTENDED';
-        return { ...user, status: next };
-      });
-      onUsersChange(updated);
+    const handleToggle = (userId: number) => {
+      const original = savedUsers.find((user) => user.userId === userId);
+      if (original) setEdits((prev) => toggleEdit(prev, userId, original.status === 'ATTENDED'));
+    };
+
+    const acceptChanges = () => {
+      onUsersChange(users);
+      setEdits({});
+      setEditMode(false);
+      onSaveComplete?.();
     };
 
     const handleSave = async () => {
-      const token = localStorage.getItem('accessToken') || 'null';
-
-      const payload = users.map((u) => ({
-        userId: u.userId,
-        isAttend: u.status === 'ATTENDED',
-      }));
-
-      // 종료 여부에 따라 엔드포인트 분기
-      const base = `/run/${runType}/post/${postId}`;
-      const endpoint =
-        postStatus === 'CLOSED' ? `${base}/fix-attendance` : `${base}/manual-attendance`;
-
       try {
-        const { data } = await customAxios.patch(endpoint, payload, {
-          headers: { Authorization: `${token}` },
-        });
-        if (data.isSuccess) {
-          alert('명단이 저장되었습니다.');
-          setEditMode(false);
-          onSaveComplete?.();
-        } else {
-          alert(data.responseMessage || '저장에 실패했습니다.');
-        }
-      } catch {
-        alert('저장 중 오류가 발생했습니다.');
+        await writeAttendance('/run/' + runType + '/post/' + postId, edits, postStatus === 'CLOSED' ? 'correct' : 'save');
+        acceptChanges();
+        alert('명단이 저장되었습니다.');
+      } catch (error) {
+        alert(error instanceof Error ? error.message : '저장에 실패했습니다.');
       }
     };
 
-    useImperativeHandle(ref, () => ({
-      saveAttendance: handleSave,
-    }));
+    useImperativeHandle(ref, () => ({ getChanges: () => edits, acceptChanges }));
 
     const handleEditOrSaveClick = () => {
       if (!editMode) {
@@ -102,7 +91,7 @@ const EditableAttendanceList = forwardRef<
           // 시작 전 일반 사용자 편집 제한
           if (postDate) {
             const now = new Date();
-            const postKST = new Date(new Date(postDate).getTime() + 9 * 60 * 60 * 1000);
+            const postKST = runInstant(postDate);
             if (now < postKST) {
               alert('참가자의 출석 여부는 집합 시간부터 수정할 수 있습니다.');
               return;

@@ -1,6 +1,6 @@
 import { availableSeats, totalLabel } from '../../features/improvements/availableSeats';
 import { groupSignupLabel } from '../../features/improvements/RunSignup';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { request, errorMessage, utcDate } from '../../features/improvements/shared';
 import { previewFeaturesEnabled } from '../../shared/config/features';
 
@@ -11,22 +11,50 @@ export interface Enrollment {
 export interface Recruitment {
   configured: boolean; capacity: number | null;
   groups: { name: string; distanceKm: number; capacity?: number | null; pace: string }[];
-  confirmed: Enrollment[]; waiting: Enrollment[]; mine: Enrollment | null;
+  used: { name: string; used: number }[]; queued: { name: string; used: number }[];
+  queue: { waiting: Enrollment[]; next: number | null }; mine: Enrollment | null;
 }
+
 export function useRecruitment(postId?: string) {
   const [data, setData] = useState<Recruitment>();
   const [error, setError] = useState('');
+  const [loadingMore, setLoadingMore] = useState(false);
+  const current = useRef(0);
+  const pendingPage = useRef(false);
   const reload = useCallback(async () => {
+    const version = ++current.current;
     if (!postId) return;
     if (!previewFeaturesEnabled) {
-      setData({configured:false,capacity:0,groups:[],confirmed:[],waiting:[],mine:null});
+      setData({ configured: false, capacity: null, groups: [], used: [], queued: [], queue: { waiting: [], next: null }, mine: null });
       return;
     }
-    try { setData(await request<Recruitment>('get', `/run/regular/post/${postId}/recruitment`)); setError(''); }
-    catch (e) { setError(errorMessage(e)); }
+    try {
+      const response = await request<Recruitment>('get', '/run/regular/post/' + postId + '/recruitment/overview');
+      if (version === current.current) { setData(response); setError(''); }
+    } catch (e) { if (version === current.current) setError(errorMessage(e)); }
   }, [postId]);
-  useEffect(() => { void reload(); }, [reload]);
-  return { data, error, reload };
+  useEffect(() => {
+    setData(undefined);
+    void reload();
+    return () => { current.current++; };
+  }, [reload]);
+
+  async function loadMore() {
+    const cursor = data?.queue.next;
+    if (!postId || cursor == null || pendingPage.current) return;
+    pendingPage.current = true;
+    setLoadingMore(true);
+    const version = current.current;
+    try {
+      const page = await request<Recruitment['queue']>('get', '/run/regular/post/' + postId + '/recruitment/waiting?after=' + cursor);
+      if (version === current.current) {
+        setData(prev => prev && prev.queue.next === cursor ? { ...prev, queue: { waiting: [...prev.queue.waiting, ...page.waiting], next: page.next } } : prev);
+        setError('');
+      }
+    } catch (e) { if (version === current.current) setError(errorMessage(e)); }
+    finally { pendingPage.current = false; setLoadingMore(false); }
+  }
+  return { data, error, reload, loadMore, loadingMore };
 }
 export function groupPacers(data: Recruitment | undefined, pacers: any[]) {
   if (!data?.configured) return pacers;
@@ -46,19 +74,15 @@ export function RecruitmentActions({data, postId, date, postStatus, canApplyAsPa
   const [error, setError] = useState('');
   const open = postStatus === 'NOW' && utcDate(date).getTime() > Date.now();
   const mine = data.mine;
-  const used: Record<string, number> = {};
-  for (const entry of data.confirmed) used[entry.group] = (used[entry.group] ?? 0) + 1;
-  const waitingByGroup = new Map<string, number>();
-  for (const { group } of data.waiting) {
-    waitingByGroup.set(group, (waitingByGroup.get(group) ?? 0) + 1);
-  }
+  const used = Object.fromEntries(data.used.map(group => [group.name, group.used]));
+  const waitingByGroup = new Map(data.queued.map(group => [group.name, group.used]));
   const seats = availableSeats(data.capacity, data.groups, used);
   const full = seats.total === 0;
   const editable = open && mine?.attendance !== 'ATTENDED';
   async function save(cancel = false) {
     setBusy(true); setError('');
     try {
-      await request(cancel ? 'delete' : 'put', `/run/regular/post/${postId}/enrollment`, cancel ? undefined : {role, group});
+      await request(cancel ? 'delete' : 'put', `/run/regular/post/${postId}/enrollment?compact=true`, cancel ? undefined : {role, group});
       await onChange(); setRole(undefined);
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }

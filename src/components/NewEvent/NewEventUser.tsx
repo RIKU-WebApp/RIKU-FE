@@ -110,7 +110,8 @@ const NewEventUser: React.FC<FlashRunUserData> = ({
       `/run/event/post/${postId}/join${joinGroup ? '?group=' + encodeURIComponent(joinGroup) : ''}`,
       {},
       {
-        headers: {
+        params: { participating: true },
+          headers: {
           Authorization: `${token}`,
         },
       }
@@ -326,6 +327,7 @@ const NewEventUser: React.FC<FlashRunUserData> = ({
         `/run/event/post/${postId}/join`,
         {},
         {
+          params: { participating: false },
           headers: {
             Authorization: `${token}`,
           },
@@ -567,7 +569,7 @@ const NewEventUser: React.FC<FlashRunUserData> = ({
           userRole={userInfo.userRole}
         />
       )}
-      {activeTab === '명단' && <WaitingNames names={waitlist.queue?.waiting} />}
+      {activeTab === '명단' && <WaitingNames waitlist={waitlist} />}
       {waitlist.error && <p role="alert">{waitlist.error}</p>}
       </RunDetailTabs>
 

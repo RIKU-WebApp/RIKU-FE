@@ -1,3 +1,4 @@
+import { type AttendanceEdits } from '@/shared/lib/attendance';
 import type { AttendanceUser } from './participants';
 import { RunJoinButton } from '../../features/improvements/RunSignup';
 import { useRunQueue, WaitingNames } from '../../features/improvements/RunWaitlist';
@@ -52,6 +53,8 @@ const FlashRunUser: React.FC<FlashRunUserData> = ({
   postimgurl,
 }) => {
   const navigate = useNavigate();
+  const [attendanceEdits, setAttendanceEdits] = useState<AttendanceEdits>({});
+  useEffect(() => { setAttendanceEdits({}); }, [postId]);
   const [activeTab, setActiveTab] = useState<'소개' | '명단'>('소개');
   const waitlist = useRunQueue('flash', postId, activeTab);
   const [code, setCode] = useState(''); // 출석 코드
@@ -71,7 +74,8 @@ const FlashRunUser: React.FC<FlashRunUserData> = ({
       `/run/flash/post/${postId}/join${joinGroup ? '?group=' + encodeURIComponent(joinGroup) : ''}`,
       {},
       {
-        headers: {
+        params: { participating: true },
+          headers: {
           Authorization: `${token}`,
         },
       }
@@ -262,6 +266,7 @@ const FlashRunUser: React.FC<FlashRunUserData> = ({
         `/run/flash/post/${postId}/join`,
         {},
         {
+          params: { participating: false },
           headers: {
             Authorization: `${token}`,
           },
@@ -508,6 +513,7 @@ const FlashRunUser: React.FC<FlashRunUserData> = ({
       )}
       {activeTab === '명단' && userInfo.userId !== 0 && postCreatorId !== null && (
         <EditableAttendanceList
+          edits={attendanceEdits} setEdits={setAttendanceEdits}
           postId={postId!}
           runType="flash"
           users={currentParticipants}
@@ -519,7 +525,7 @@ const FlashRunUser: React.FC<FlashRunUserData> = ({
           onSaveComplete={refetchPost}
         />
       )}
-      {activeTab === '명단' && <WaitingNames names={waitlist.queue?.waiting} />}
+      {activeTab === '명단' && <WaitingNames waitlist={waitlist} />}
       {waitlist.error && <p role="alert">{waitlist.error}</p>}
       </RunDetailTabs>
 

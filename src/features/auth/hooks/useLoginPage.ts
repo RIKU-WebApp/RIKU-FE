@@ -7,10 +7,12 @@ import { getAccessToken, getRefreshToken, reissueToken } from '@features/auth/ap
 function useLoginPage() {
   const location = useLocation();
   const next = new URLSearchParams(location.search).get('next');
-  const returnTo = next && /^\/(regular|flash|training|event|tab|record|my-achievements)(\/|$|[?#])/i.test(next) && !next.includes('\\') ? next : '/tab/main';
+  const returnTo = next && /^\/(regular|flash|training|event|tab|record|my-achievements|feedback)(\/|$|[?#])/i.test(next) && !next.includes('\\') ? next : '/tab/main';
   const navigate = useNavigate(); //useNavigate 훅을 사용해 navigate 함수 생성
 
   const [id, setID] = useState<string>(''); //ID state
+  const [newPassword, setNewPassword] = useState('');
+  const [needsPassword, setNeedsPassword] = useState(false);
   const [password, setPassword] = useState<string>(''); //비밀번호가 유효한지 확인하기 위한 state
 
   useEffect(() => {
@@ -42,7 +44,7 @@ function useLoginPage() {
 
   //로그인 버튼 활성,비활성 관리
   const isLoginBtnValid = () => {
-    return id.trim().length > 0 && password.trim().length > 0;
+    return id.trim().length > 0 && password.trim().length > 0 && (!needsPassword || newPassword.length >= 8);
   };
 
   //로그인 버튼을 눌렀을 때 수행해야 할 로직을 담은 함수 (추후 로그인 API 연동 예정)
@@ -53,7 +55,11 @@ function useLoginPage() {
       return;
     }
 
-    const isLoginSuccess = await postLogin(id, password); // api 함수인 postLogin 호출
+    const isLoginSuccess = await postLogin(id, password, needsPassword ? newPassword : undefined); // api 함수인 postLogin 호출
+    if (isLoginSuccess === "change-password") {
+      setNeedsPassword(true);
+      return;
+    }
     if (isLoginSuccess) {
       // 로그인 성공 시, 메인 화면으로 이동
       navigate(returnTo, { replace: true });
@@ -74,6 +80,7 @@ function useLoginPage() {
     setID,
     password,
     setPassword,
+    needsPassword, newPassword, setNewPassword,
     isLoginBtnValid,
     handleLoginClick,
     handleKeyDown,
