@@ -1,3 +1,4 @@
+import { writeAttendance } from '@/shared/lib/attendance';
 import { useRunQueue, WaitingNames } from '../../features/improvements/RunWaitlist';
 import ShareRun from '../../features/improvements/ShareRun';
 import React, { useState, useEffect, useRef } from 'react';
@@ -112,26 +113,10 @@ const NewEventAdmin: React.FC<FlashRunUserData> = ({
     try {
       setIsClosing(true);
 
-      // 명단 자동 저장
-      if (attendanceListRef.current) {
-        await attendanceListRef.current.saveAttendance();
-      }
-
-      const token = localStorage.getItem('accessToken') || 'null';
-      const response = await customAxios.patch(
-        `/run/event/post/${postId}/close`,
-        {},
-        {
-          headers: { Authorization: `${token}` },
-        }
-      );
-
-      if (response.data.isSuccess) {
-        alert('출석이 성공적으로 종료되었습니다.');
-        setPostStatus('CLOSED');
-      } else {
-        alert(response.data.responseMessage || '출석 종료에 실패했습니다.');
-      }
+      await writeAttendance('/run/event/post/' + postId, attendanceListRef.current?.getChanges() ?? {}, 'close');
+      attendanceListRef.current?.acceptChanges();
+      alert('출석이 성공적으로 종료되었습니다.');
+      setPostStatus('CLOSED');
     } catch (error) {
       alert('출석 종료 중 오류가 발생했습니다.');
       console.error(error);
@@ -682,7 +667,7 @@ const NewEventAdmin: React.FC<FlashRunUserData> = ({
         </>
       )}
       {/* 명단 탭 렌더링 시 ref 연결 */}
-      {activeTab === '명단' && (
+      <div hidden={activeTab !== '명단'}>
         <EditableAttendanceList
           ref={attendanceListRef}
           postId={postId!}
@@ -694,7 +679,7 @@ const NewEventAdmin: React.FC<FlashRunUserData> = ({
           postDate={date}
           userRole={userInfo.userRole}
         />
-      )}
+      </div>
       {activeTab === '명단' && <WaitingNames names={waitlist.queue?.waiting} />}
       {waitlist.error && <p role="alert">{waitlist.error}</p>}
       </RunDetailTabs>
