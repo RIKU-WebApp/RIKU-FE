@@ -101,9 +101,11 @@ async function requestReissueToken() {
       return false;
     }
 
+    if (getRefreshToken() !== refreshToken) return Boolean(getAccessToken());
     saveAuthResult(response.data.result);
     return true;
   } catch {
+    if (getRefreshToken() !== refreshToken) return Boolean(getAccessToken());
     clearAuthStorage();
     return false;
   }
@@ -111,7 +113,11 @@ async function requestReissueToken() {
 
 export function reissueToken() {
   if (!reissueTokenPromise) {
-    reissueTokenPromise = requestReissueToken().finally(() => {
+    const original = getRefreshToken();
+    const rotate = () => getRefreshToken() === original ? requestReissueToken() : Promise.resolve(Boolean(getAccessToken()));
+    const task = async (): Promise<boolean> => globalThis.navigator?.locks
+      ? await navigator.locks.request('riku-refresh', rotate) : await rotate();
+    reissueTokenPromise = task().finally(() => {
       reissueTokenPromise = null;
     });
   }

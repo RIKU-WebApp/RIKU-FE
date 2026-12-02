@@ -31,18 +31,41 @@ function GalleryCard({card}: {card: Certificate}) {
 
 export function SavedCertificates() {
   const [cards, setCards] = useState<Certificate[]>();
+  const [total, setTotal] = useState<number>();
+  const [moreCards, setMoreCards] = useState(false);
+  const [moreRecords, setMoreRecords] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [records, setRecords] = useState<OldRun[]>([]);
   const [error, setError] = useState('');
   useEffect(() => {
-    void request<Certificate[]>('get', '/user/certificates').then(items => setCards(items ?? [])).catch(e => setError(errorMessage(e)));
+    void request<number>('get', '/user/certificates/count').then(n => setTotal(n ?? 0)).catch(() => {});
+    void request<Certificate[]>('get', '/user/certificates').then(items => {setCards(items ?? []); setMoreCards(items?.length === 50);}).catch(e => setError(errorMessage(e)));
     void request<{records: OldRun[]}>('get', '/user/activity/badges')
-      .then(activity => setRecords(activity.records)).catch(e => setError(errorMessage(e)));
+      .then(activity => {setRecords(activity.records); setMoreRecords(activity.records.length === 50);}).catch(e => setError(errorMessage(e)));
   }, []);
+  async function loadMore(kind: 'cards' | 'records') {
+    if (loading) return;
+    setLoading(true);
+    try {
+      if (kind === 'cards' && cards?.length) {
+        const page = await request<Certificate[]>('get', '/user/certificates?before=' + cards[cards.length - 1].id) ?? [];
+        setCards(previous => [...(previous ?? []), ...page]);
+        setMoreCards(page.length === 50);
+      } else if (records.length) {
+        const last = records[records.length - 1];
+        const page = await request<OldRun[]>('get', '/user/records?date=' + last.date + '&before=' + last.id) ?? [];
+        setRecords(previous => [...previous, ...page]);
+        setMoreRecords(page.length === 50);
+      }
+    } catch (e) { setError(errorMessage(e)); }
+    finally { setLoading(false); }
+  }
   return <main className="riku-page"><Header title="내 기록" back="/record" />
     <section className="riku-section">
-      <CertificateHeading count={cards?.length}/>
+      <CertificateHeading count={total ?? (moreCards ? undefined : cards?.length)}/>
       {cards?.length === 0 && <p>아직 보관한 기록증이 없습니다.</p>}
       <div className="certificate-gallery">{cards?.map(card => <GalleryCard key={card.id} card={card}/>)}</div>
+      {moreCards && <button disabled={loading} onClick={() => loadMore('cards')}>기록증 더 보기</button>}
       {records.length > 0 && <h2>개인 러닝 기록</h2>}
       {records.map(record => <article className="riku-card" key={record.id}>
         <strong>{record.title}</strong><p>{record.date}　{record.distanceKm} km　{record.minutes}분</p>
@@ -57,6 +80,7 @@ export function SavedCertificates() {
           }}>삭제</button>
         </div>
       </article>)}
+      {moreRecords && <button disabled={loading} onClick={() => loadMore('records')}>러닝 기록 더 보기</button>}
       {error && <p role="alert">{error}</p>}
     </section>
   </main>;
@@ -100,17 +124,19 @@ function CertificatePreview({card, close}: {card: Certificate; close: () => void
 
 export function RecentCertificates() {
   const [cards, setCards] = useState<Certificate[]>();
+  const [total, setTotal] = useState<number>();
   const [selected, setSelected] = useState<Certificate>();
   const [error, setError] = useState('');
   useEffect(() => {
     let active = true;
-    request<Certificate[]>('get', '/user/certificates')
+    void request<number>('get', '/user/certificates/count').then(n => { if (active) setTotal(n ?? 0); }).catch(() => {});
+    request<Certificate[]>('get', '/user/certificates?limit=2')
       .then(list => { if (active) setCards(list ?? []); })
       .catch(e => { if (active) setError(errorMessage(e)); });
     return () => { active = false; };
   }, []);
   return <section className="recent-certificates">
-    <header><CertificateHeading count={cards?.length}/><Link to="/record/saved">전체 보기 ›</Link></header>
+    <header><CertificateHeading count={total}/><Link to="/record/saved">전체 보기 ›</Link></header>
     {cards?.slice(0, 2).map(card => <button key={card.id} onClick={() => setSelected(card)}>
       <span>{card.title}</span><time dateTime={card.date}>{card.date.replace(/-/g, '.')}</time>
     </button>)}
