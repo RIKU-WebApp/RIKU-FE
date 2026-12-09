@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {rankSeason, SeasonMark} from './rankSeasons';
 import { PatchFrame, metals } from './BadgePatch';
 
@@ -14,6 +14,9 @@ export const sampleMedals: RankMedal[] = [
 export function medalPeriod(m:RankMedal) {
   const [year,month]=m.start.split('-').map(Number);
   return m.kind==='MONTH' ? year+'년 '+month+'월' : year+'년 '+(month<8?1:2)+'학기';
+}
+export function medalRange(m: RankMedal) {
+  return m.start.replace(/-/g, '.') + ' ~ ' + m.achievedOn.replace(/-/g, '.');
 }
 // Draw the bib numbers as paths so they keep the same proportions in the offline catalog.
 const digits: Record<number,string> = {
@@ -96,11 +99,34 @@ export function RankPatch({medal, stamped=true, edgeDetail}:{medal:RankMedal;sta
 
 export function MedalCard({medal, stamped=true}:{medal:RankMedal;stamped?:boolean}) {
   const semester = medal.kind === 'SEMESTER';
-  return <div className="honor-card" style={{'--edge':rankPalette(medal)[1]} as CSSProperties}>
+  const [open,setOpen] = useState(false);
+  return <><button type="button" className="honor-card" style={{'--edge':rankPalette(medal)[1]} as CSSProperties}
+    aria-haspopup="dialog" aria-label={medalPeriod(medal)+' '+medal.place+'위 상세'} onClick={()=>setOpen(true)}>
     <RankPatch medal={medal} stamped={stamped}/>
     <strong>{semester?'학기':'월간'} {medal.place}위</strong>
     <span>{medalPeriod(medal)}</span>
+  </button>{open && <MedalDetail medal={medal} stamped={stamped} close={()=>setOpen(false)}/>}</>;
+}
+
+function MedalDetail({medal,stamped,close}:{medal:RankMedal;stamped:boolean;close:()=>void}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const heading = useId();
+  useEffect(()=>{
+    const el=ref.current;
+    el?.showModal();
+    return ()=>el?.close();
+  },[]);
+  return <dialog ref={ref} className="patch-sheet" aria-labelledby={heading} onCancel={close}
+    onClick={event=>{if(event.target===event.currentTarget)close();}}>
+    <div className="patch-sheet-body">
+    <button className="sheet-close" type="button" onClick={close} aria-label="닫기">×</button>
+    <RankPatch medal={medal} stamped={stamped}/>
+    <h2 id={heading}>{medal.kind==='SEMESTER'?'학기':'월간'} {medal.place}위</h2>
+    <p>{medalPeriod(medal)}</p>
+    <div className="medal-dates">
+    <span className="medal-range">{medalRange(medal)}</span>
     <small><time dateTime={medal.achievedOn}>{medal.achievedOn.replace(/-/g,'.')}</time> 달성</small>
-    {medal.issuedOn && <small><time dateTime={medal.issuedOn}>{medal.issuedOn.replace(/-/g,'.')}</time> 발급</small>}
-  </div>;
+    </div>
+    </div>
+  </dialog>;
 }
