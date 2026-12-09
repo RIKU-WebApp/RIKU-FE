@@ -186,7 +186,13 @@ export function BadgePatch({ patch, muted = false }: { patch: Pick<Patch,'motif'
     : patch.single ? ['#220e09','#ee321b','#ffd2b4'] : metals[grade];
   return (
     <PatchFrame motif={m} palette={[base,accent,light]}>
-      {grade >= 3 && <path d="m46 21 4-5 4 5-4 4z" fill={light} />}
+      {grade >= 4 ? (
+        <path
+          d="M50 14.5 52 18.6 56.5 19.3 53.25 22.5 54 27 50 24.85 46 27 46.75 22.5 43.5 19.3 48 18.6Z"
+          transform="translate(50 21) scale(.95) translate(-50 -21)"
+          fill={light}
+        />
+      ) : grade >= 3 && <path d="m46 21 4-5 4 5-4 4z" fill={light} />}
       <Mark m={m} light={light} accent={accent} />
       {patch.single && <path d="m36 18 14 5 14-5-14 10z" fill={muted ? accent : '#ff3921'}/>}
       {Array.from({ length: grade + 1 }, (_, i) => (
