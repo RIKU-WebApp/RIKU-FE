@@ -79,7 +79,7 @@ function Detail({
         </span>
         <h2 id="patch-title">{active.name}</h2>
         <p>{active.rule}</p>
-        {earned(active) && stamp && <small>{dateLabel(stamp.issuedOn, '발급')}</small>}
+        {earned(active) && stamp && <small>{dateLabel(stamp.activityOn ?? stamp.issuedOn, '달성')}</small>}
         {dateError && <small role="status">획득 날짜를 불러오지 못했습니다. <button onClick={retryDates}>다시 시도</button></small>}
         {active.unit && (
           <div className="patch-meter">
@@ -95,7 +95,7 @@ function Detail({
                 <span>
                   {b.condition ?? minimumTarget(b.target, b.unit)}
                   {earned(b) && dates?.[b.id] && <small className="tier-date">
-                    {dateLabel(dates[b.id].activityOn ?? dates[b.id].issuedOn, '획득')}
+                    {dateLabel(dates[b.id].activityOn ?? dates[b.id].issuedOn, '달성')}
                   </small>}
                 </span>
                 {earned(b) ? (
