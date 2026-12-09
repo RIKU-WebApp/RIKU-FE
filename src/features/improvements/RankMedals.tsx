@@ -1,6 +1,7 @@
 import { type CSSProperties, type ReactNode } from 'react';
 import {rankSeason, SeasonMark} from './rankSeasons';
-import { PatchFrame, metals } from './BadgePatch';
+import { metals } from './BadgePatch';
+import { RankMedalFrame } from './RankMedalFrame';
 
 export type RankMedal = {kind:'MONTH'|'SEMESTER';start:string;achievedOn:string;place:number;issuedOn?:string};
 
@@ -17,9 +18,9 @@ export function medalPeriod(m:RankMedal) {
 }
 // Draw the bib numbers as paths so they keep the same proportions in the offline catalog.
 const digits: Record<number,string> = {
-  1: 'M40 39l11-8v34m-11 0h22',
-  2: 'M37 38l6-7h15l6 6v8L37 64v1h27',
-  3: 'M37 31h25L47 47h9l8 7v5l-7 6H37',
+  1: 'M40.5 38.5l10.5-8v34m-10.5 0h21',
+  2: 'M38.5 37.5l5.5-7h13l5.5 6.5v8L38.5 63.5v1h24',
+  3: 'M38.5 30.5h23L47.5 46.5h8.5l6.5 6.5v5.5l-6 6H38.5',
 };
 
 function SemesterStar({accent,light}:{accent:string;light:string}) {
@@ -39,10 +40,10 @@ export function compactMedalPeriod(medal: RankMedal) {
 function PeriodStamp({medal, ink, base}:{medal:RankMedal;ink:string;base:string}){
   const [year, period] = compactMedalPeriod(medal).split('/');
   const semester = medal.kind === 'SEMESTER';
-  const y=semester ? 88 : 82;
+  const y=semester ? 91 : 82;
   return <g>
     {!semester && <rect x="29" y={y-11} width="42" height="14" rx="4" fill={base}/>}
-    <text fill={ink} fontFamily="system-ui,sans-serif" fontSize={semester ? 16 : 13.5} fontWeight="700"
+    <text fill={ink} fontFamily="system-ui,sans-serif" fontSize={semester ? 16 : 13.8} fontWeight="800"
       style={{fontVariantNumeric:'tabular-nums'}} y={y}>
       <tspan x="47.5" textAnchor="end">{year}</tspan>{' '}
       <tspan x="52.5" textAnchor="start">{period}</tspan>
@@ -76,22 +77,23 @@ export function RankPatch({medal, stamped=true, edgeDetail}:{medal:RankMedal;sta
   const semester = medal.kind === 'SEMESTER';
   const palette = rankPalette(medal);
   const [base,accent,light] = palette;
-  return <PatchFrame motif={semester?'flag':'track'} palette={palette} rankFrame={semester?'semester':'monthly'}>
+  return <RankMedalFrame semester={semester} palette={palette}>
       {semester ? <>
         <SemesterStar accent={accent} light={light}/>
-        <path d={stamped?"m28 66 9 5-1 3-8-5zm44 0-9 5 1 3 8-5z":"m26 65 24 13 24-13v5L50 83 26 70z"} fill={accent}/>
+        <path d={stamped?"M22.5 68.2l12 6-1.4 2.8L21.5 71.2Z M77.5 68.2l-12 6 1.4 2.8L78.5 71.2Z":"m26 65 24 13 24-13v5L50 83 26 70z"} fill={accent}/>
+        {stamped && <path d="M50 71.2l2 2-2 2-2-2Z" fill={accent}/>}
         {!stamped && <path d="m38 80 12 7 12-7" stroke={light} strokeWidth="1.5" fill="none"/>}
-      </> : <g stroke={accent} fill="none" transform="rotate(-12 50 50)">
-        <rect x="16" y="24" width="68" height="51" rx="23" strokeWidth="2.2"/>
-        <path d="M21 42q3-14 18-15h18m22 31q-4 14-19 14H42" strokeWidth="1.3"/>
-        <path d="m34 24 .5 5m4-6 .5 5" stroke={light} strokeWidth="2"/>
+      </> : <g stroke={accent} fill="none" transform="rotate(-12 50 50)" opacity=".62">
+        <rect x="17.5" y="25.5" width="65" height="46" rx="22" strokeWidth="2.1"/>
+        <path d="M22.5 42q3-12.5 16.5-13.5h18m20.5 28.5q-4 12.5-17.5 12.5H42" strokeWidth="1.25"/>
+        <path d="m34.5 25.5 .5 5m4-6 .5 5" stroke={light} strokeWidth="1.9"/>
       </g>}
-      {edgeDetail ?? (rankSeason(medal) ? <SeasonMark medal={medal} accent={accent} light={light}/> : <LegacyTermMark medal={medal} accent={accent}/>)}
+      {edgeDetail ?? (rankSeason(medal) ? <SeasonMark medal={medal} accent={accent} light={light} base={base}/> : <LegacyTermMark medal={medal} accent={accent}/>)}
       <path d={digits[medal.place]} transform={stamped?'translate(0 -1.5)':semester?'translate(0 2)':undefined}
         fill="none" stroke={light} strokeWidth="6.3" strokeLinecap="square" strokeLinejoin="bevel"/>
       {stamped && <PeriodStamp medal={medal} ink={light} base={base}/>}
       {!semester && !stamped && <path d="M43 82h14" stroke={accent} strokeWidth="2"/>}
-    </PatchFrame>;
+    </RankMedalFrame>;
 }
 
 export function MedalCard({medal, stamped=true}:{medal:RankMedal;stamped?:boolean}) {
