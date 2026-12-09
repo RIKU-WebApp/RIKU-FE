@@ -15,6 +15,9 @@ export function medalPeriod(m:RankMedal) {
   const [year,month]=m.start.split('-').map(Number);
   return m.kind==='MONTH' ? year+'년 '+month+'월' : year+'년 '+(month<8?1:2)+'학기';
 }
+export function medalRange(m: RankMedal) {
+  return m.start.replace(/-/g, '.') + ' ~ ' + m.achievedOn.replace(/-/g, '.');
+}
 // Draw the bib numbers as paths so they keep the same proportions in the offline catalog.
 const digits: Record<number,string> = {
   1: 'M40 39l11-8v34m-11 0h22',
@@ -121,8 +124,8 @@ function MedalDetail({medal,stamped,close}:{medal:RankMedal;stamped:boolean;clos
     <h2 id={heading}>{medal.kind==='SEMESTER'?'학기':'월간'} {medal.place}위</h2>
     <p>{medalPeriod(medal)}</p>
     <div className="medal-dates">
+    <span className="medal-range">{medalRange(medal)}</span>
     <small><time dateTime={medal.achievedOn}>{medal.achievedOn.replace(/-/g,'.')}</time> 달성</small>
-    {medal.issuedOn && <small><time dateTime={medal.issuedOn}>{medal.issuedOn.replace(/-/g,'.')}</time> 발급</small>}
     </div>
     </div>
   </dialog>;

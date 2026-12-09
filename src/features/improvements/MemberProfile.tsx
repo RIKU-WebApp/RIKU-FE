@@ -5,7 +5,7 @@ import { badgeCondition } from './badgeCondition';
 import { BadgePatch } from './BadgePatch';
 import { badgeCode, type Motif } from './badgeCollection';
 import catalog from './badgeSeries.json';
-import { type RankMedal, compactMedalPeriod, medalPeriod, rankPalette, RankPatch } from './RankMedals';
+import { type RankMedal, compactMedalPeriod, medalPeriod, medalRange, rankPalette, RankPatch } from './RankMedals';
 import { errorMessage, request, type Badge } from './shared';
 import './rankMedals.css';
 import './memberProfile.css';
@@ -70,7 +70,7 @@ function MemberProfile({ userId, onClose }: { userId: number; onClose: () => voi
   const ranks = profile ? profile.medals.map(m => ({
     kind: m.kind, caption: compactMedalPeriod(m) + ' ' + m.place + '위',
     key: m.kind + m.start, title: (m.kind === 'MONTH' ? '월간 ' : '학기 ') + m.place + '위',
-    period: medalPeriod(m), accent: rankPalette(m)[1], art: <RankPatch medal={m}/>,
+    period: medalPeriod(m), range: medalRange(m), accent: rankPalette(m)[1], art: <RankPatch medal={m}/>,
     detail: m.achievedOn.replace(/-/g, '.') + ' 달성',
   })) : [];
   const selectedRank = ranks.find(rank => rank.key === selected);
@@ -130,7 +130,7 @@ function MemberProfile({ userId, onClose }: { userId: number; onClose: () => voi
             </div>;
           }) : <div className="profile-ranks">{leadingRanks.map(rankButton)}</div>}
         </div>
-        {selectedRank && <div className="profile-detail" role="status"><strong>{selectedRank.title}</strong><p>{selectedRank.period} ({selectedRank.detail})</p></div>}
+        {selectedRank && <div className="profile-detail" role="status"><strong>{selectedRank.title}</strong><p>{selectedRank.period}</p><div className="medal-dates"><span className="medal-range">{selectedRank.range}</span><small>{selectedRank.detail}</small></div></div>}
       </section>}
       {error ? <p role="alert">{error} <button onClick={() => retry(i => i + 1)}>다시 시도</button></p>
         : !profile ? <p role="status">불러오는 중…</p>
