@@ -134,6 +134,10 @@ def run(dry_run):
     print(f"Release phase: {window}; component: {spec['component']}; UTC time: {now.isoformat()}")
     if dry_run:
         validate(read_pr(spec), spec)
+        if spec["component"] == "frontend":
+            access = gh("api", f"repos/{spec['repo']}", admin=True)
+            if access.get("permissions", {}).get("admin") is not True:
+                raise RuntimeError("The temporary credential cannot perform the approved administrator bypass")
         print("Dry run passed: pinned PR checks verified. No merge, deployment or issuance performed.")
         return
     if window == "before":
