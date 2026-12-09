@@ -1,0 +1,10 @@
+{
+  "pr": 62,
+  "component": "frontend",
+  "repo": "RIKU-WebApp/RIKU-FE",
+  "requiredChecks": [
+    "test",
+    "Vercel"
+  ],
+  "head": "91d904e8ed2e2e1ccfc377880bf6e331fc3176ca"
+}

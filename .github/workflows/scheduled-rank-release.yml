@@ -1,0 +1,50 @@
+name: Scheduled autumn honors release
+
+on:
+  schedule:
+    # UTC: first attempt is Dec 18 00:07 Asia/Seoul; retries through 08:52.
+    - cron: '7,22,37,52 15-23 17 12 *'
+    # Cleanup retries also cover a temporarily unavailable runner on release night.
+    - cron: '7 0 * 12 *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Validate the pinned PR without merging or deploying
+        type: boolean
+        default: true
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: autumn-honors-20261218
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: scheduled-release-20261218
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify release guards
+        run: python3 -m unittest discover -s .github/releases/autumn-2026 -v
+      - name: Release only within the approved window
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_20261218_ADMIN_TOKEN: ${{ secrets.RELEASE_20261218_ADMIN_TOKEN }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            python3 .github/releases/autumn-2026/release.py --dry-run
+          else
+            python3 .github/releases/autumn-2026/release.py
+          fi
