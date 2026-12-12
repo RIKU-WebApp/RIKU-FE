@@ -8,6 +8,7 @@ import { getRefreshToken, getSignedInUserId, reissueToken } from '@features/auth
 import { isCurrent, sameMember, verifySession, type GpsSession } from './session';
 import { paceSeconds } from './metrics';
 import GpsWorkspace from './GpsWorkspace';
+import GpsCloud from './GpsCloud';
 import type { RunSummary } from './storage';
 
 export default function GpsPage() {
@@ -167,12 +168,18 @@ export default function GpsPage() {
             key={JSON.stringify([session.owner, historyEntry])}
             owner={session.owner}
             enabled={gate === 'ready'}
+            sessionFailed={gate === 'error'}
             authorized={() => sameMember(session)}
             onBack={leave}
             fromHistory={historyEntry}
             onMeasure={historyEntry ? measure : undefined}
             renderTabs={(onMeasure) => <NavBar onMeasure={onMeasure} />}
             onCertificate={certificate}
+            renderAccount={
+              import.meta.env.VITE_GPS_SYNC === 'true'
+                ? (run) => <GpsCloud key={run?.id ?? 'list'} session={session} run={run} />
+                : undefined
+            }
           />
         </div>
       )}

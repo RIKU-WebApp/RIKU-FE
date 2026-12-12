@@ -16,6 +16,8 @@ import {
 import { format } from 'date-fns';
 import { kmSplits, paceSeconds, recentPaceSeconds } from './metrics';
 import { Recorder } from './recorder';
+import { installed, NativeRecorder, recoverSegment } from './native';
+import type { SavedRun } from './storage';
 import RouteMap from './RouteMap';
 import LocationGuide from './LocationGuide';
 import { deleteRun, listRuns, loadRun, removeRoute, type RunSummary } from './storage';
@@ -24,12 +26,14 @@ import './gps.css';
 interface Props {
   owner: string;
   enabled: boolean;
+  sessionFailed?: boolean;
   authorized: () => boolean;
   onBack?: () => void;
   fromHistory?: boolean;
   onMeasure?: () => void;
   renderTabs?: (onMeasure: () => void) => ReactNode;
   onCertificate?: (summary: RunSummary) => void;
+  renderAccount?: (run?: SavedRun) => ReactNode;
 }
 
 const phaseLabel = {
@@ -53,11 +57,13 @@ export default function GpsWorkspace({
   owner,
   authorized,
   enabled,
+  sessionFailed,
   onBack,
   fromHistory,
   onMeasure,
   renderTabs,
   onCertificate,
+  renderAccount,
 }: Props) {
   const [current, setCurrent] = useState<Recorder>();
   const [history, setHistory] = useState<RunSummary[]>();
@@ -71,9 +77,21 @@ export default function GpsWorkspace({
     auth.current = authorized;
   }, [authorized]);
 
-  // Never reactivate GPS after a reload, a background transition or a permission change.
+  // Browser tracking pauses on exit. The installed app only reads its existing
+  // native journal on return and never starts a new session automatically.
   useEffect(() => {
     if (!current) return;
+    if (current instanceof NativeRecorder) {
+      const refresh = () => current.refresh();
+      document.addEventListener('visibilitychange', refresh);
+      window.addEventListener('pageshow', refresh);
+      return () => {
+        document.removeEventListener('visibilitychange', refresh);
+        window.removeEventListener('pageshow', refresh);
+        // React unmount is navigation or a member change, not a screen lock.
+        current.pause();
+      };
+    }
     const pause = () =>
       current.pause(
         current.run.points.length
@@ -103,8 +121,10 @@ export default function GpsWorkspace({
   }, [current]);
 
   useEffect(() => {
-    if (!enabled) current?.pause('로그인 상태를 확인하려고 일시정지했어요. 재개를 눌러 주세요.');
-  }, [enabled, current]);
+    if (sessionFailed || (!enabled && !installed))
+      current?.pause('로그인 상태를 확인하려고 일시정지했어요. 재개를 눌러 주세요.');
+    if (enabled && current instanceof NativeRecorder) current.refresh();
+  }, [enabled, current, sessionFailed]);
 
   const open = useCallback(
     async (view: 'home' | 'list' | 'detail', id?: string) => {
@@ -113,28 +133,38 @@ export default function GpsWorkspace({
       setError('');
       try {
         const pending = view === 'home' && Recorder.pending(owner);
-        const summaries = view === 'detail' || pending ? [] : await listRuns(owner);
+        const segment =
+          installed && !pending && view !== 'detail' ? await recoverSegment(owner) : undefined;
+        const summaries = view === 'detail' || pending || segment ? [] : await listRuns(owner);
         const selected = id ?? summaries.find((item) => !item.finished)?.id;
         const saved =
-          pending || (selected && view !== 'list' ? await loadRun(owner, selected) : undefined);
+          pending ||
+          segment?.saved ||
+          (selected && view !== 'list' ? await loadRun(owner, selected) : undefined);
         if (!mounted.current || ticket !== sequence.current) return;
         if (saved === null) throw new Error('missing');
-        setHistory(view === 'list' ? summaries : undefined);
-        setCurrent(
-          view === 'list'
-            ? undefined
-            : new Recorder(
-                owner,
-                () => auth.current(),
-                () => {
-                  if (mounted.current) redraw((n) => n + 1);
-                },
-                saved
-              )
-        );
+        const listing = view === 'list' && !segment;
+        setHistory(listing ? summaries : undefined);
+        const Controller = installed ? NativeRecorder : Recorder;
+        const next = listing
+          ? undefined
+          : new Controller(
+              owner,
+              () => auth.current(),
+              () => {
+                if (mounted.current) redraw((n) => n + 1);
+              },
+              saved
+            );
+        setCurrent(next);
+        if (segment && next instanceof NativeRecorder) next.restore(segment.first);
       } catch {
         if (ticket === sequence.current) {
-          setError('기록을 불러오지 못했어요. 브라우저의 사이트 데이터 저장 설정을 확인해 주세요.');
+          setError(
+            installed
+              ? '기기 기록을 불러오지 못했어요. 저장 공간과 앱 버전을 확인해 주세요.'
+              : '기록을 불러오지 못했어요. 브라우저의 사이트 데이터 저장 설정을 확인해 주세요.'
+          );
         }
       } finally {
         if (ticket === sequence.current) setBusy(false);
@@ -196,7 +226,9 @@ export default function GpsWorkspace({
     >
       {!onBack && (
         <div className="gps-preview">
-          RIKU DEV / 개인 휴대폰에서만 테스트하세요. 이 브라우저를 함께 쓰면 기록도 공유돼요.
+          {installed
+            ? 'RIKU DEV / 개인 기기용 GPS 시험판입니다. 기록은 이 앱에만 저장돼요.'
+            : 'RIKU DEV / 개인 휴대폰에서만 테스트하세요. 이 브라우저를 함께 쓰면 기록도 공유돼요.'}
         </div>
       )}
       <header className="gps-nav">
@@ -235,7 +267,11 @@ export default function GpsWorkspace({
       )}
       {history && (
         <section className="gps-list">
-          {!history.length && <p className="gps-note">이 브라우저에 저장한 러닝이 없어요.</p>}
+          {!history.length && (
+            <p className="gps-note">
+              {installed ? '이 앱에 저장한 러닝이 없어요.' : '이 브라우저에 저장한 러닝이 없어요.'}
+            </p>
+          )}
           {history.map((row) => (
             <button
               key={row.id}
@@ -270,9 +306,27 @@ export default function GpsWorkspace({
           onCertificate={onCertificate}
         />
       )}
+      {enabled && (history || isDetail) && renderAccount?.(isDetail ? current?.run : undefined)}
+      {!installed &&
+        !history &&
+        current?.phase === 'idle' &&
+        import.meta.env.VITE_GPS_INSTALL === 'true' && (
+          <a
+            className="gps-install"
+            href="https://riku-webapp.github.io/RIKU-DEV/install/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            화면을 잠그고 달리려면 <strong>GPS 시험 앱 설치하기</strong>
+          </a>
+        )}
       <footer>
-        경로는 이 브라우저에만 저장돼요. 사이트 데이터를 지우면 기록도 삭제돼요. 공용 기기에서는
-        사용 후 기록을 지워 주세요.
+        {installed
+          ? '앱을 지우면 기기에 저장한 러닝도 삭제돼요.'
+          : '사이트 데이터를 지우면 브라우저에 저장한 러닝도 삭제돼요.'}
+        {renderAccount
+          ? ' 계정에 따로 저장한 기록은 계정 기록에서 삭제하세요.'
+          : ' 공용 기기에서는 사용 후 기록을 지워 주세요.'}
       </footer>
       {canLeave && renderTabs?.(showMeasure)}
     </main>
@@ -367,6 +421,11 @@ function Dashboard({
               <strong>정확한 위치를 찾고 있어요.</strong>
               <p>위치 요청이 뜨면 허용해 주세요. 측정 중으로 바뀌면 출발하세요.</p>
             </div>
+          ) : installed ? (
+            <div>
+              <strong>잠금 중에도 위치를 기록해요</strong>
+              <p>러닝 시작을 누르고 정확한 위치를 허용하세요. 측정 중이 뜨면 출발하세요.</p>
+            </div>
           ) : (
             <LocationGuide />
           )}
@@ -391,8 +450,15 @@ function Dashboard({
               ? '신호가 끊긴 시간과 거리는 페이스 계산에서 제외해요.'
               : paused
                 ? '재개하면 새 위치부터 기록해요.'
-                : '이 화면을 켜 두세요. 잠금이나 앱 전환 시 일시정지돼요.'}
-            {tracking && (
+                : installed
+                  ? '강제 종료나 권한 해제 시 측정이 끊길 수 있어요. 러닝 후에는 반드시 측정을 종료하세요.'
+                  : '이 화면을 켜 두세요. 잠금이나 앱 전환 시 일시정지돼요.'}
+            {tracking && installed && (
+              <p>
+                {saving ? '기기 기록을 정리하고 있어요.' : '측정 중에는 화면을 잠가도 기록해요.'}
+              </p>
+            )}
+            {tracking && !installed && (
               <p>
                 {r.keepingAwake
                   ? '화면 켜짐 유지 중'
@@ -403,7 +469,11 @@ function Dashboard({
           {!saveError && (
             <div className={tracking ? 'gps-actions gps-tracking' : 'gps-actions'}>
               {tracking ? (
-                <button className="gps-primary" onClick={() => r.pause()}>
+                <button
+                  className="gps-primary"
+                  disabled={installed && saving}
+                  onClick={() => r.pause()}
+                >
                   {waiting ? <Square size={17} /> : <Pause size={19} fill="currentColor" />}
                   {waiting ? '취소' : '일시정지'}
                 </button>
@@ -470,7 +540,20 @@ function Dashboard({
           </button>
         </div>
       )}
-      {!complete && !tracking && (
+      {!complete && !tracking && installed && (
+        <details className="gps-info">
+          <summary>위치 권한과 화면 잠금 안내</summary>
+          <p>
+            휴대폰 설정에서 RIKU DEV의 위치 접근과 정확한 위치를 켜 주세요. 알림을 허용하면
+            Android에서 측정 상태를 확인할 수 있어요.
+          </p>
+          <p>
+            기기에서 위치를 수집하고 앱에 돌아오면 거리와 페이스를 계산해요. 절전 설정이나 앱 강제
+            종료로 신호가 끊긴 구간은 복구할 수 없어요.
+          </p>
+        </details>
+      )}
+      {!complete && !tracking && !installed && (
         <details className="gps-info">
           <summary>위치 권한 창이 뜨지 않나요?</summary>
           <p>
@@ -502,8 +585,8 @@ function Dashboard({
           낮아진 뒤 마지막 유효 위치에서 5초 넘게 지나면 새 구간으로 이어서 측정해요.
         </p>
         <p>
-          좌표와 시간은 직접 삭제하거나 브라우저에서 지울 때까지 기기에 남아요. 기본 경로 화면은
-          위치를 외부에 전송하지 않아요. 공식 출석이나 순위에 반영되지 않아요.
+          좌표와 시간은 직접 삭제하거나 앱 또는 브라우저 데이터를 지울 때까지 기기에 남아요. 기본
+          경로 화면은 위치를 외부에 전송하지 않아요. 공식 출석이나 순위에 반영되지 않아요.
         </p>
       </details>
     </>

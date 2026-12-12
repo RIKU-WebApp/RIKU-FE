@@ -53,7 +53,7 @@ export class Recorder {
   readonly metrics;
   readonly run: SavedRun;
   phase: Phase;
-  private message = '';
+  protected message = '';
   saveError = '';
   conflict = false;
   saving = false;
@@ -69,9 +69,9 @@ export class Recorder {
   private waitedSince = 0;
 
   constructor(
-    private owner: string,
-    private authorized: () => boolean,
-    private change: () => void,
+    protected owner: string,
+    protected authorized: () => boolean,
+    protected change: () => void,
     saved?: SavedRun
   ) {
     this.run = saved ?? createRun();

@@ -9,6 +9,20 @@
   padding: max(8px, env(safe-area-inset-top)) 16px max(32px, env(safe-area-inset-bottom));
   word-break: keep-all;
 }
+.gps-install {
+  display: block;
+  margin: 16px 0;
+  padding: 14px;
+  font-size: 14px;
+  background: #f2f7ef;
+  border-radius: 14px;
+  color: #124531;
+  text-align: center;
+}
+.gps-install strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .gps-with-tabs {
   padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
 }

@@ -1,0 +1,48 @@
+.gps-cloud {
+  margin-top: 18px;
+  padding-block: 10px;
+  border-top: 1px solid #dce6db;
+}
+.gps-cloud > h2,
+.gps-cloud-heading,
+.gps-cloud-heading button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.gps-cloud-heading {
+  justify-content: space-between;
+}
+.gps-cloud-heading button:last-child:not(:first-child) {
+  width: 44px;
+  justify-content: center;
+}
+.gps-cloud .gps-secondary {
+  width: 100%;
+  min-height: 50px;
+  font-size: 16px;
+}
+.gps-cloud-note,
+.gps-cloud-done {
+  margin-bottom: 12px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #52675e;
+}
+.gps-cloud-done {
+  background: #f3f7ef;
+  color: var(--pine);
+  font-weight: 600;
+  padding: 12px 14px;
+  border-radius: 12px;
+}
+.gps-cloud .gps-stats {
+  margin-top: 14px;
+}
+.gps-cloud .gps-erase {
+  flex-wrap: wrap;
+  gap: 0 20px;
+}

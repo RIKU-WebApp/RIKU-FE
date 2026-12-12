@@ -1,0 +1,44 @@
+name: GPS iOS build
+on:
+  push:
+    branches: [feat/gps-mobile]
+    paths:
+      - 'ios/**'
+      - 'src/**'
+      - 'scripts/mobile.mjs'
+      - 'capacitor.config.ts'
+      - 'gps-dev.html'
+      - 'package*.json'
+      - '.github/workflows/gps-ios.yml'
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Prepare standalone GPS web assets
+        run: |
+          npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+          node scripts/mobile.mjs
+          npx --no-install cap sync ios
+      - name: Check plugin registration and Swift storage recovery
+        run: node --test ios/Tests/gps.test.mjs
+      - name: Compile for iPhone without signing
+        run: |
+          xcodebuild -version
+          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App \
+            -destination 'generic/platform=iOS' -configuration Release \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Compile for iOS Simulator
+        run: |
+          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App \
+            -destination 'generic/platform=iOS Simulator' -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build

@@ -158,23 +158,29 @@ test('저장소가 차단되거나 열리지 않아도 대기를 끝내고 뒤�
 });
 
 test('조회 또는 커밋이 지연되면 트랜잭션을 취소하고 직전 경로를 보존한다', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
   const run = { ...createRun(), points: [point(0)] };
   Object.assign(run, await saveRun(t.name, run));
   const previous = await loadRun(t.name, run.id);
   run.points.push(point(1));
   for (const method of ['get', 'put']) {
-    const queued = Promise.withResolvers();
+    // Exercise the transaction deadline at the exact point where IndexedDB has
+    // queued the request. Do not advance unrelated timers used by the runner.
+    const schedule = globalThis.setTimeout;
+    const deadlines = [];
+    const timer = t.mock.method(globalThis, 'setTimeout', (fn, delay, ...args) => {
+      if (delay === 15_000) deadlines.push(fn);
+      return schedule(fn, delay, ...args);
+    });
     const original = IDBObjectStore.prototype[method];
     const intercept = t.mock.method(IDBObjectStore.prototype, method, function (...args) {
       const request = original.apply(this, args);
-      queued.resolve();
+      assert.equal(deadlines.length, 2, 'database open and transaction deadlines');
+      deadlines[1]();
       return request;
     });
-    const saving = saveRun(t.name, run);
-    await queued.promise;
-    t.mock.timers.tick(15_000);
-    await assert.rejects(saving, { name: 'TimeoutError' });
+    await assert.rejects(saveRun(t.name, run), { name: 'TimeoutError' });
+    assert.equal(intercept.mock.callCount(), 1);
+    timer.mock.restore();
     intercept.mock.restore();
     assert.deepEqual(await loadRun(t.name, run.id), previous);
   }
