@@ -42,9 +42,11 @@ import RecordPage from '../components/RecordPage';
 import CreateAccountPage from '@pages/CreateAccountPage';
 import { CreateAccountProvider } from '@features/auth/context/CreateAccountProvider'; // 회원가입 페이지에 대한 Provider
 
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { setTabHistory } from '@shared/utils/tabHistory';
+
+const GpsPage = lazy(() => import('@features/gps/GpsPage'));
 
 function RouteTracker() {
   const location = useLocation();
@@ -93,6 +95,11 @@ function App() {
             {previewFeaturesEnabled && <Route path="/record/saved" element={<SavedCertificates />} />}
             {previewFeaturesEnabled && <Route path="/record/saved/:id" element={<CertificateImage />} />}
             <Route path="/record/archive" element={<RecordArchive />} />
+            <Route path="/record/gps" element={
+              <Suspense fallback={<p className="p-6">GPS 러닝을 준비하고 있어요.</p>}>
+                <GpsPage />
+              </Suspense>
+            } />
             <Route path="/record" element={<RecordPage />} />
 
             <Route path="/admin" element={<AdminOnly />}>

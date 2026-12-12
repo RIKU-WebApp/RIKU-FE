@@ -3,7 +3,13 @@ import react from '@vitejs/plugin-react';
 import svgr from 'vite-plugin-svgr';
 import path from 'path';
 
+// Field test entry has no member login, API client or production data. Never
+// include it in the site's production build.
+const gpsPreview =
+  process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_GIT_COMMIT_REF === 'feat/gps-running';
+
 export default defineConfig({
+  build: gpsPreview ? { rollupOptions: { input: { app: 'index.html', gps: 'gps-dev.html' } } } : {},
   plugins: [
     react(),
     svgr({

@@ -1,5 +1,6 @@
 import { Fragment, useState, useEffect, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom'; // Link 컴포넌트 import
+import { Link, useNavigate } from 'react-router-dom';
+import { ChevronRight, Route } from 'lucide-react';
 import profile_Img from '@assets/default_profile.png'; //이미지 불러오기
 import rightArrow_Icon from '@assets/right_arrow.svg'; //라이쿠 로고 불러오기
 import customAxios from '@/shared/lib/customAxios';
@@ -329,6 +330,15 @@ function MyPage() {
         </button>
       </div>
 
+      <Link
+        to="/record/gps"
+        className="mb-3 flex w-full max-w-sm items-center gap-3 rounded-xl bg-[#124531] px-4 py-4 text-white"
+      >
+        <Route size={24} color="#c5fa70" />
+        <span className="flex-1 text-lg font-bold">GPS 러닝</span>
+        <span className="text-sm">경로와 페이스 기록</span>
+        <ChevronRight size={18} />
+      </Link>
       <MyBadgePreview />
       {/* '공지사항' 버튼 */}
       {/* <div className="w-full max-w-sm mt-4">
