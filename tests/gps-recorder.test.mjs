@@ -91,6 +91,211 @@ function phone(t) {
   return device;
 }
 
+function permission(t, state) {
+  const status = Object.assign(new EventTarget(), { state });
+  const once = t.mock.fn();
+  const query = t.mock.fn(async () => status);
+  navigator.geolocation.getCurrentPosition = once;
+  navigator.permissions = { query };
+  return { status, once, query };
+}
+
+test('시작 전에 센서를 읽지 않고 위치 API가 없는 웹뷰나 보안 예외에서 외부 브라우저를 안내한다', (t) => {
+  const p = phone(t);
+  const original = navigator.geolocation;
+  const access = t.mock.fn(() => {
+    throw new DOMException('Disabled', 'SecurityError');
+  });
+  Object.defineProperty(navigator, 'geolocation', { get: access, configurable: true });
+  const { r } = p.recorder();
+  assert.equal(access.mock.callCount(), 0);
+  r.start();
+  assert.equal(r.phase, 'idle');
+  assert.match(r.notice, /Safari 또는 Chrome/);
+  assert.equal(p.timers.size, 0);
+  Object.defineProperty(navigator, 'geolocation', { value: undefined, configurable: true });
+  r.start();
+  assert.match(r.notice, /Safari 또는 Chrome/);
+  Object.defineProperty(navigator, 'geolocation', { value: original, configurable: true });
+  r.start();
+  assert.equal(r.phase, 'waiting');
+  assert.equal(r.notice, '');
+  r.pause();
+});
+
+test('센서가 응답하지 않아도 이미 거부된 권한을 감지하고 설정 변경 후 수동 재시도를 허용한다', async (t) => {
+  const p = phone(t);
+  const { once, query, status } = permission(t, 'denied');
+  const { r } = p.recorder();
+  assert.equal(query.mock.callCount(), 0);
+  assert.equal(p.watches.length, 0);
+  r.start();
+  await Promise.resolve();
+  assert.equal(query.mock.callCount(), 1);
+  assert.deepEqual(query.mock.calls[0].arguments, [{ name: 'geolocation' }]);
+  assert.equal(once.mock.callCount(), 0);
+  assert.equal(r.phase, 'idle');
+  assert.match(r.notice, /위치 권한/);
+  assert.deepEqual(p.cleared, [0]);
+  assert.equal(p.timers.size, 0);
+  status.state = 'prompt';
+  status.dispatchEvent(new Event('change'));
+  assert.equal(p.watches.length, 1);
+  r.start();
+  await Promise.resolve();
+  assert.equal(r.phase, 'waiting');
+  status.state = 'granted';
+  status.dispatchEvent(new Event('change'));
+  assert.equal(r.phase, 'waiting');
+  r.pause();
+  assert.deepEqual(p.cleared, [0, 1]);
+});
+
+test('권한 상태 조회가 늦거나 지원되지 않아도 새 측정을 막지 않고 도중 철회 시 마지막 위치까지 저장한다', async (t) => {
+  const p = phone(t);
+  const { query, status } = permission(t, 'granted');
+  const late = Promise.withResolvers();
+  query.mock.mockImplementationOnce(() => late.promise);
+  query.mock.mockImplementationOnce(async () => {
+    throw new TypeError('Unsupported permission');
+  }, 1);
+  const { r, settled, stored } = p.recorder();
+  r.start();
+  r.pause();
+  r.start();
+  late.resolve({ state: 'denied' });
+  await Promise.resolve();
+  assert.equal(r.phase, 'waiting');
+  p.watches[1].send(fix());
+  r.pause();
+  await settled();
+  const remove = t.mock.method(status, 'removeEventListener');
+  r.start();
+  await Promise.resolve();
+  p.watches[2].send(fix());
+  p.advance(4000);
+  p.watches[2].send(fix(12));
+  status.state = 'prompt';
+  status.dispatchEvent(new Event('change'));
+  assert.equal(remove.mock.callCount(), 1);
+  assert.equal(r.phase, 'paused');
+  assert.match(r.notice, /위치 권한/);
+  assert.deepEqual(p.cleared, [0, 1, 2]);
+  p.advance(4000);
+  p.watches[2].send(fix(24));
+  await settled();
+  assert.equal(Math.round((await stored()).distanceM), 12);
+});
+
+test('첫 위치가 오지 않으면 취소를 안내하고 1분 뒤 대기, 화면 유지와 늦은 위치를 모두 정리한다', async (t) => {
+  const p = phone(t);
+  const { r } = p.recorder();
+  const lock = Object.assign(new EventTarget(), { release: t.mock.fn(async () => {}) });
+  navigator.wakeLock = { request: async () => lock };
+  r.start();
+  await Promise.resolve();
+  const watch = p.watches[0];
+  assert.equal(watch.options.timeout, 15000);
+  p.advance(15000);
+  assert.match(r.notice, /취소/);
+  assert.equal(r.phase, 'waiting');
+  watch.send(fix(0, Date.now(), 90));
+  assert.match(r.notice, /취소/);
+  p.advance(45000);
+  assert.equal(r.phase, 'idle');
+  assert.match(r.notice, /1분/);
+  assert.equal(p.timers.size, 0);
+  assert.equal(lock.release.mock.callCount(), 1);
+  assert.equal(r.keepingAwake, false);
+  assert.deepEqual(p.cleared, [0]);
+  watch.send(fix());
+  assert.equal(r.run.points.length, 0);
+  assert.deepEqual(await listRuns(t.name), []);
+});
+
+test('재개 중 첫 위치 대기에 실패해도 기존 운동 시간을 보존하고 다음 재개 지점으로 건너뛴다', async (t) => {
+  const p = phone(t);
+  const { r, settled, stored } = p.recorder();
+  r.start();
+  p.watches[0].send(fix());
+  p.advance(3000);
+  p.watches[0].send(fix(9));
+  r.pause();
+  await settled();
+  const checkpoint = await stored();
+  r.start();
+  p.watches[1].error({ code: 2 });
+  assert.match(r.notice, /위치 서비스/);
+  p.advance(60_000);
+  assert.equal(r.phase, 'paused');
+  assert.equal(r.elapsedMs, 3000);
+  assert.deepEqual(await stored(), checkpoint);
+  r.start();
+  p.watches[1].send(fix(900));
+  p.watches[2].send(fix(300));
+  p.advance(3000);
+  p.watches[2].send(fix(309));
+  r.pause();
+  await settled();
+  assert.equal(r.elapsedMs, 6000);
+  assert.equal(Math.round((await stored()).distanceM), 18);
+});
+
+test('측정 중 수신 오류나 오래된 위치에서는 최근 페이스를 숨기고 다음 정상 신호를 기다린다', async (t) => {
+  const p = phone(t);
+  const { r, settled } = p.recorder();
+  r.start();
+  const { send, error } = p.watches[0];
+  send(fix());
+  p.advance(4000);
+  send(fix(12));
+  assert.equal(r.metrics.quality, 'ok');
+  error({ code: 3 });
+  assert.match(r.notice, /초과/);
+  assert.notEqual(r.metrics.quality, 'ok');
+  p.advance(1000);
+  send(fix(15, Date.now() - 14000));
+  assert.equal(r.metrics.quality, 'stale');
+  p.advance(3000);
+  send(fix(24));
+  assert.equal(r.metrics.quality, 'ok');
+  assert.equal(r.notice, '');
+  error({ code: 2 });
+  assert.match(r.notice, /위치 서비스/);
+  p.advance(90_000);
+  assert.equal(r.phase, 'running');
+  assert.equal(r.signalLost, true);
+  send(fix(500));
+  assert.equal(r.signalLost, false);
+  assert.equal(r.metrics.activeMs, 8000);
+  assert.equal(Math.round(r.metrics.distanceM), 24);
+  r.pause();
+  await settled();
+});
+
+test('동기 거부와 이미 사라진 웹뷰의 clearWatch 예외가 취소와 새 측정을 방해하지 않는다', (t) => {
+  const p = phone(t);
+  const { r } = p.recorder();
+  const fail = t.mock.method(navigator.geolocation, 'watchPosition', (_, error) => {
+    error({ code: 1 });
+    return 7;
+  });
+  r.start();
+  assert.deepEqual(p.cleared, [7]);
+  fail.mock.restore();
+  t.mock.method(navigator.geolocation, 'clearWatch', () => {
+    throw new DOMException('Detached', 'InvalidStateError');
+  });
+  r.start();
+  r.pause();
+  assert.equal(p.timers.size, 0);
+  p.watches[0].send(fix());
+  assert.equal(r.phase, 'idle');
+  r.start();
+  assert.equal(r.phase, 'waiting');
+  r.pause();
+});
+
 test('권한 거절과 센서 예외에서 대기 상태와 타이머를 정리하고 다시 시작할 수 있다', async (t) => {
   const p = phone(t);
   const { r } = p.recorder();
@@ -145,6 +350,33 @@ test('취소한 요청의 화면 유지 잠금은 늦게 도착해도 새 요청
   assert.equal(r.phase, 'waiting');
   r.pause();
   assert.equal(current.release.mock.callCount(), 1);
+});
+
+test('화면을 벗어난 뒤 도착한 화면 잠금은 즉시 반환하고 잠금 해제 오류에도 기록은 유지한다', async (t) => {
+  const p = phone(t);
+  const { r, settled, stored } = p.recorder();
+  const release = t.mock.fn(() => {
+    throw new DOMException('Detached', 'InvalidStateError');
+  });
+  navigator.wakeLock = { request: async () => Object.assign(new EventTarget(), { release }) };
+  r.start();
+  document.hidden = true;
+  await Promise.resolve();
+  assert.equal(r.phase, 'idle');
+  assert.equal(release.mock.callCount(), 1);
+  assert.equal(p.timers.size, 0);
+  document.hidden = false;
+  r.start();
+  await Promise.resolve();
+  assert.equal(r.keepingAwake, true);
+  p.watches[1].send(fix());
+  p.advance(3000);
+  p.watches[1].send(fix(9));
+  r.pause();
+  await settled();
+  assert.equal(r.phase, 'paused');
+  assert.equal(release.mock.callCount(), 2);
+  assert.equal((await stored()).activeMs, 3000);
 });
 
 test('화면 유지 거절 시 측정은 계속하고 위치 권한이 철회되면 마지막 정상 위치까지 저장한다', async (t) => {

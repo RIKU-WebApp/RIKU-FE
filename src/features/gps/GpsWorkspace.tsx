@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
   ChevronRight,
@@ -17,6 +17,7 @@ import { format } from 'date-fns';
 import { kmSplits, paceSeconds, recentPaceSeconds } from './metrics';
 import { Recorder } from './recorder';
 import RouteMap from './RouteMap';
+import LocationGuide from './LocationGuide';
 import { deleteRun, listRuns, loadRun, removeRoute, type RunSummary } from './storage';
 import './gps.css';
 
@@ -25,6 +26,9 @@ interface Props {
   enabled: boolean;
   authorized: () => boolean;
   onBack?: () => void;
+  fromHistory?: boolean;
+  onMeasure?: () => void;
+  renderTabs?: (onMeasure: () => void) => ReactNode;
   onCertificate?: (summary: RunSummary) => void;
 }
 
@@ -45,7 +49,16 @@ function clock(seconds: number | null) {
 
 const km = (metres: number) => (metres / 1000).toFixed(2);
 
-export default function GpsWorkspace({ owner, authorized, enabled, onBack, onCertificate }: Props) {
+export default function GpsWorkspace({
+  owner,
+  authorized,
+  enabled,
+  onBack,
+  fromHistory,
+  onMeasure,
+  renderTabs,
+  onCertificate,
+}: Props) {
   const [current, setCurrent] = useState<Recorder>();
   const [history, setHistory] = useState<RunSummary[]>();
   const [busy, setBusy] = useState(false);
@@ -61,7 +74,12 @@ export default function GpsWorkspace({ owner, authorized, enabled, onBack, onCer
   // Never reactivate GPS after a reload, a background transition or a permission change.
   useEffect(() => {
     if (!current) return;
-    const pause = () => current.pause('화면이 닫혀 일시정지했어요. 재개를 눌러 주세요.');
+    const pause = () =>
+      current.pause(
+        current.run.points.length
+          ? '화면을 벗어나 일시정지했어요. 재개 전까지의 이동은 기록되지 않아요.'
+          : '화면을 벗어나 위치 확인을 중단했어요. 러닝 시작을 다시 눌러 주세요.'
+      );
     const onVisibility = () => {
       if (document.hidden) pause();
     };
@@ -72,10 +90,12 @@ export default function GpsWorkspace({ owner, authorized, enabled, onBack, onCer
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
+    document.addEventListener('freeze', pause);
     window.addEventListener('pagehide', pause);
     window.addEventListener('beforeunload', beforeUnload);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
+      document.removeEventListener('freeze', pause);
       window.removeEventListener('pagehide', pause);
       window.removeEventListener('beforeunload', beforeUnload);
       current.pause();
@@ -125,11 +145,16 @@ export default function GpsWorkspace({ owner, authorized, enabled, onBack, onCer
 
   useEffect(() => {
     mounted.current = true;
-    void open('home');
+    void open(fromHistory ? 'list' : 'home');
     return () => {
       mounted.current = false;
     };
-  }, [open]);
+  }, [open, fromHistory]);
+
+  function showMeasure() {
+    if (onMeasure) onMeasure();
+    else if (history || !current || current.phase === 'finished') void open('home');
+  }
 
   async function erase(routeOnly: boolean) {
     if (!current || current.tracking || current.saving || busy || !authorized()) return;
@@ -150,7 +175,10 @@ export default function GpsWorkspace({ owner, authorized, enabled, onBack, onCer
       else if (run.revision) await deleteRun(owner, run);
       current.discardPending();
       setCurrent(undefined);
-      await open(routeOnly ? 'detail' : 'home', routeOnly ? run.id : undefined);
+      await open(
+        routeOnly ? 'detail' : fromHistory ? 'list' : 'home',
+        routeOnly ? run.id : undefined
+      );
     } catch {
       setBusy(false);
       setError('삭제하지 못했어요. 다른 탭에서 변경됐는지 목록을 다시 확인해 주세요.');
@@ -162,7 +190,10 @@ export default function GpsWorkspace({ owner, authorized, enabled, onBack, onCer
   const isDetail = phase === 'finished';
   const canLeave = !current?.tracking && !blocked;
   return (
-    <main className="gps-shell" lang="ko">
+    <main
+      className={renderTabs && !current?.tracking ? 'gps-shell gps-with-tabs' : 'gps-shell'}
+      lang="ko"
+    >
       {!onBack && (
         <div className="gps-preview">
           RIKU DEV / 개인 휴대폰에서만 테스트하세요. 이 브라우저를 함께 쓰면 기록도 공유돼요.
@@ -173,7 +204,9 @@ export default function GpsWorkspace({ owner, authorized, enabled, onBack, onCer
           <button
             aria-label="뒤로가기"
             disabled={!canLeave}
-            onClick={() => (history ? open('home') : isDetail ? open('list') : onBack?.())}
+            onClick={() =>
+              isDetail ? open('list') : history && !fromHistory ? open('home') : onBack?.()
+            }
           >
             <ArrowLeft />
           </button>
@@ -190,7 +223,9 @@ export default function GpsWorkspace({ owner, authorized, enabled, onBack, onCer
       {error && (
         <div role="alert" className="gps-warning">
           {error}
-          <button onClick={() => open('home')}>다시 불러오기</button>
+          <button disabled={!canLeave} onClick={() => open(fromHistory ? 'list' : 'home')}>
+            다시 불러오기
+          </button>
         </div>
       )}
       {busy && (
@@ -206,7 +241,7 @@ export default function GpsWorkspace({ owner, authorized, enabled, onBack, onCer
               key={row.id}
               data-testid="gps-history-item"
               disabled={busy}
-              onClick={() => open('detail', row.id)}
+              onClick={() => (!row.finished && onMeasure ? onMeasure() : open('detail', row.id))}
             >
               <span>
                 {format(row.startedAt, 'yyyy.MM.dd HH:mm')} {!row.finished && ' / 이어 달리기'}
@@ -220,7 +255,7 @@ export default function GpsWorkspace({ owner, authorized, enabled, onBack, onCer
               <ChevronRight size={16} />
             </button>
           ))}
-          <button className="gps-primary" onClick={() => open('home')}>
+          <button className="gps-primary" disabled={busy} onClick={showMeasure}>
             측정 화면으로
           </button>
         </section>
@@ -230,15 +265,16 @@ export default function GpsWorkspace({ owner, authorized, enabled, onBack, onCer
           recorder={current}
           busy={busy}
           enabled={enabled}
-          onReset={() => open('home')}
+          onReset={onMeasure ?? (() => open('home'))}
           onErase={erase}
           onCertificate={onCertificate}
         />
       )}
       <footer>
-        이 브라우저의 사이트 데이터를 지우면 기록도 삭제돼요. 공용 기기에서는 사용 후 기록을 삭제해
-        주세요.
+        경로는 이 브라우저에만 저장돼요. 사이트 데이터를 지우면 기록도 삭제돼요. 공용 기기에서는
+        사용 후 기록을 지워 주세요.
       </footer>
+      {canLeave && renderTabs?.(showMeasure)}
     </main>
   );
 }
@@ -324,22 +360,16 @@ function Dashboard({
       ) : (
         <div className="gps-intro">
           {waiting ? <LoaderCircle className="animate-spin" size={28} /> : <Route size={30} />}
-          <div>
-            <strong>
-              {complete
-                ? '경로를 삭제한 기록이에요.'
-                : waiting
-                  ? '정확한 위치를 찾고 있어요.'
-                  : '달린 길을 기록해 보세요.'}
-            </strong>
-            {!complete && (
-              <p>
-                {waiting
-                  ? '첫 위치를 잡으면 시간이 시작돼요.'
-                  : '시작을 누르면 위치 권한을 요청해요. 경로는 이 브라우저에만 저장해요.'}
-              </p>
-            )}
-          </div>
+          {complete ? (
+            <strong>경로를 삭제한 기록이에요.</strong>
+          ) : waiting ? (
+            <div>
+              <strong>정확한 위치를 찾고 있어요.</strong>
+              <p>위치 요청이 뜨면 허용해 주세요. 측정 중으로 바뀌면 출발하세요.</p>
+            </div>
+          ) : (
+            <LocationGuide />
+          )}
         </div>
       )}
 
@@ -361,13 +391,17 @@ function Dashboard({
               ? '신호가 끊긴 시간과 거리는 페이스 계산에서 제외해요.'
               : paused
                 ? '재개하면 새 위치부터 기록해요.'
-                : '화면을 잠그거나 다른 앱으로 이동하면 일시정지돼요.'}
+                : '이 화면을 켜 두세요. 잠금이나 앱 전환 시 일시정지돼요.'}
             {tracking && (
-              <p>{r.keepingAwake ? '화면 켜짐 유지 중' : '화면이 꺼지지 않게 주의해 주세요.'}</p>
+              <p>
+                {r.keepingAwake
+                  ? '화면 켜짐 유지 중'
+                  : '자동 잠금을 막지 못할 수 있어요. 절전 설정을 확인해 주세요.'}
+              </p>
             )}
           </div>
           {!saveError && (
-            <div className="gps-actions">
+            <div className={tracking ? 'gps-actions gps-tracking' : 'gps-actions'}>
               {tracking ? (
                 <button className="gps-primary" onClick={() => r.pause()}>
                   {waiting ? <Square size={17} /> : <Pause size={19} fill="currentColor" />}
@@ -436,6 +470,27 @@ function Dashboard({
           </button>
         </div>
       )}
+      {!complete && !tracking && (
+        <details className="gps-info">
+          <summary>위치 권한 창이 뜨지 않나요?</summary>
+          <p>
+            이미 허용한 경우에는 바로 위치를 찾아요. 차단했거나 휴대폰의 위치 서비스가 꺼져 있으면
+            요청 창이 뜨지 않을 수 있어요.
+          </p>
+          <p>
+            iPhone에서는 설정의 개인정보 보호 및 보안에서 위치 서비스를 켜고 Safari의 위치 접근과
+            정확한 위치를 확인하세요.
+          </p>
+          <p>
+            Android에서는 휴대폰 설정에서 Chrome의 위치 권한을 허용하고 Chrome 설정의 사이트
+            설정에서 위치 차단을 해제하세요.
+          </p>
+          <p>
+            메신저 안에서 열었다면 주소를 Safari나 Chrome에서 다시 여세요. 탁 트인 곳에서 러닝 시작
+            또는 재개를 눌러 주세요.
+          </p>
+        </details>
+      )}
       <details className="gps-info">
         <summary>측정 기준과 보관 방법</summary>
         <p>
@@ -443,8 +498,8 @@ function Dashboard({
           사이의 시간이에요. 페이스는 측정 시간과 이동 거리로 계산하고 10 m부터 표시해요.
         </p>
         <p>
-          오차가 35 m보다 크거나 갑자기 튄 위치는 제외해요. 15초 넘게 신호가 끊기면 새 구간으로
-          이어서 측정해요.
+          정확도 반경이 35 m를 넘거나 갑자기 튄 위치는 제외해요. 신호가 15초 넘게 끊기거나 정확도가
+          낮아진 뒤 마지막 유효 위치에서 5초 넘게 지나면 새 구간으로 이어서 측정해요.
         </p>
         <p>
           좌표와 시간은 직접 삭제하거나 브라우저에서 지울 때까지 기기에 남아요. 기본 경로 화면은

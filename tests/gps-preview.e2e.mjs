@@ -3,9 +3,14 @@ import { chromium, webkit, devices } from 'playwright-core';
 import { setTimeout as delay } from 'node:timers/promises';
 
 // No application credentials or live coordinates are used, even on a hosted preview.
-const target = new URL('/gps-dev.html', process.env.GPS_PREVIEW || 'http://127.0.0.1:4173');
+const fieldPage = 'https://riku-webapp.github.io/RIKU-DEV/';
+const target =
+  process.env.GPS_PREVIEW === fieldPage
+    ? new URL(fieldPage)
+    : new URL('/gps-dev.html', process.env.GPS_PREVIEW || 'http://127.0.0.1:4173');
 assert(
   target.origin === 'http://127.0.0.1:4173' ||
+    target.href === fieldPage ||
     (target.protocol === 'https:' && target.hostname.endsWith('.vercel.app'))
 );
 const apple = process.env.GPS_BROWSER === 'webkit';
@@ -56,10 +61,26 @@ try {
         fullPage: true,
       });
   };
+  // Do not replace the native sensor. Count watch registrations to detect
+  // accidental requests on page load or an automatic background restart.
+  await page.addInitScript(() => {
+    window.runningWatches = 0;
+    const source = navigator.geolocation;
+    const watch = source.watchPosition.bind(source);
+    source.watchPosition = (...args) => {
+      window.runningWatches++;
+      return watch(...args);
+    };
+  });
   const response = await page.goto(target.href);
   assert.equal(response.status(), 200);
   assert.equal(await page.title(), 'RIKU DEV | GPS 러닝 테스트');
   await button('러닝 시작').waitFor();
+  await page
+    .getByText(/시작할 때 위치를 허용|위치 권한이 허용|설치 없이 바로/)
+    .first()
+    .waitFor();
+  assert.equal(await page.evaluate(() => window.runningWatches), 0);
   await shot('ready');
   async function start(label, metres) {
     await button(label).click();
@@ -67,6 +88,7 @@ try {
     await button('일시정지').waitFor();
   }
   await start('러닝 시작', 0);
+  assert.equal(await page.evaluate(() => window.runningWatches), 1);
   for (const metres of [9, 18]) {
     await delay(2500);
     await context.setGeolocation(point(metres));
@@ -80,6 +102,7 @@ try {
   await context.setGeolocation(point(120));
   await page.reload();
   await button('재개').waitFor();
+  assert.equal(await page.evaluate(() => window.runningWatches), 0);
   assert.equal(await distance.textContent(), '0.02');
   await start('재개', 120);
   await delay(2500);
@@ -106,6 +129,30 @@ try {
   await shot('saved');
   await button('기록 삭제').click();
   await button('러닝 시작').waitFor();
+  if (!apple) {
+    await context.grantPermissions([], { origin: target.origin });
+    await page.getByText('위치 접근이 꺼져 있어요').waitFor();
+    await button('러닝 시작').click();
+    await page.getByText(/위치 권한이 차단됐어요/).waitFor();
+    assert.equal(await distance.textContent(), '0.00');
+    await context.grantPermissions(['geolocation'], { origin: target.origin });
+    await page.getByText('위치 권한이 허용됐어요').waitFor();
+    await start('러닝 시작', 0);
+    // Playwright merges repeated grants for the same origin. Revoke them
+    // first and verify the engine really switched to denied.
+    await context.clearPermissions();
+    await context.grantPermissions([], { origin: target.origin });
+    assert.equal(
+      await page.evaluate(
+        async () => (await navigator.permissions.query({ name: 'geolocation' })).state
+      ),
+      'denied'
+    );
+    await button('재개').waitFor();
+    await page.getByText(/위치 권한이 차단됐어요/).waitFor();
+    await button('기록 삭제').click();
+    await button('러닝 시작').waitFor();
+  }
   assert.deepEqual(errors, []);
   console.log({
     engine: apple ? 'webkit' : 'chrome',

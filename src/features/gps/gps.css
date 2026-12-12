@@ -9,6 +9,9 @@
   padding: max(8px, env(safe-area-inset-top)) 16px max(32px, env(safe-area-inset-bottom));
   word-break: keep-all;
 }
+.gps-with-tabs {
+  padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+}
 .gps-shell button {
   touch-action: manipulation;
 }
@@ -145,6 +148,13 @@
   gap: 10px;
   margin-top: 16px;
 }
+.gps-tracking {
+  position: sticky;
+  z-index: 1;
+  bottom: env(safe-area-inset-bottom, 0px);
+  padding-block: 6px;
+  background: white;
+}
 .gps-primary,
 .gps-secondary {
   min-height: 58px;
@@ -266,6 +276,7 @@
   }
   .gps-shell .gps-route {
     height: 195px;
+    height: clamp(198px, 32svh, 232px);
   }
   .gps-shell .gps-route-zoom {
     top: 56px;

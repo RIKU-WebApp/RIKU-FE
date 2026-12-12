@@ -28,6 +28,7 @@ export type Metrics = {
 
 const MAX_ACCURACY_M = 35;
 const MAX_GAP_MS = 15_000;
+const WEAK_GAP_MS = 5_000;
 const MAX_SPEED_MPS = 10;
 const STATIONARY_INTERVAL_MS = 10_000;
 const PACE_WINDOW_MS = 30_000;
@@ -86,8 +87,35 @@ function metres(a: GpsFix, b: GpsFix) {
   return 12_742_000 * Math.asin(Math.sqrt(Math.min(1, h)));
 }
 
-function plausible(from: Sample, to: Sample) {
-  return metres(from.fix, to.fix) <= (MAX_SPEED_MPS * (to.at - from.at)) / 1000 + 2;
+function plausible(from: Sample, to: Sample, allowanceM = 2) {
+  return metres(from.fix, to.fix) <= (MAX_SPEED_MPS * (to.at - from.at)) / 1000 + allowanceM + 1e-6;
+}
+
+function stationary(fix: GpsFix) {
+  return fix.speed != null && fix.speed >= 0 && fix.speed < 0.4;
+}
+
+function moving(
+  origin: TrackPoint,
+  previous: Sample,
+  next: Sample,
+  distance: number,
+  durationMs: number
+) {
+  const { fix } = next;
+  const uncertainty = Math.max(3, origin.accuracy + fix.accuracy);
+  if (!reached(distance, uncertainty)) return false;
+
+  // A zero speed reading can also come from a device without a working speed
+  // estimate. Require consistent progress before overriding it. The same
+  // check rejects oscillation between opposite edges of the accuracy discs.
+  const still = stationary(fix);
+  if (still && distance < Math.max(10, (0.8 * durationMs) / 1000)) return false;
+  const step = metres(previous.fix, fix);
+  const fastStep = step > (8 * (next.at - previous.at)) / 1000;
+  if (!still && !fastStep) return true;
+  const progress = metres(origin, previous.fix);
+  return progress >= 1 && progress < distance && progress + step <= 1.2 * distance;
 }
 
 // The caller rejects cached positions against the current wall clock. Exercise time
@@ -104,6 +132,9 @@ export function addFix(metrics: Metrics, fix: GpsFix, nowMs: number): TrackPoint
   ) {
     metrics.quality = 'stale';
     return null;
+  }
+  if (fix.speed != null && (!Number.isFinite(fix.speed) || fix.speed < 0)) {
+    fix = { ...fix, speed: null };
   }
   const sample = { fix, at: nowMs };
   metrics.received = sample;
@@ -124,12 +155,23 @@ export function addFix(metrics: Metrics, fix: GpsFix, nowMs: number): TrackPoint
   const relocated =
     reliable &&
     suspect &&
-    plausible(suspect, sample) &&
+    plausible(suspect, sample, 0) &&
     metres(suspect.fix, fix) < metres(reliable.fix, fix);
-  const continuous = reliable && nowMs - reliable.at <= MAX_GAP_MS && !relocated;
+  const drifted =
+    reliable &&
+    stationary(reliable.fix) &&
+    !stationary(fix) &&
+    metres(last, reliable.fix) > last.accuracy + reliable.fix.accuracy;
+  // A duplicate callback can change the UI quality to 'stale'. The last ordered
+  // sample still determines whether we are recovering from an accuracy failure.
+  const weak = received !== reliable && received !== suspect;
+  const maxGap = weak ? WEAK_GAP_MS : MAX_GAP_MS;
+  const continuous = reliable && nowMs - reliable.at <= maxGap && !relocated && !drifted;
   if (
     continuous &&
-    (!plausible(reliable, sample) || !plausible({ fix: last, at: metrics.originAt }, sample))
+    // Position noise gets a small allowance between raw samples only. Applying
+    // that allowance at every accepted point would amplify it at high rates.
+    (!plausible(reliable, sample) || !plausible({ fix: last, at: metrics.originAt }, sample, 0))
   ) {
     metrics.suspect = sample;
     metrics.quality = 'jump';
@@ -144,11 +186,7 @@ export function addFix(metrics: Metrics, fix: GpsFix, nowMs: number): TrackPoint
   if (continuous) {
     segment = last.segment;
     const distance = metres(last, fix);
-    // Overlapping accuracy discs can represent a stationary phone even when
-    // opposite-edge fixes alternate and the device reports no speed.
-    const uncertainty = Math.max(3, last.accuracy + fix.accuracy);
-    const still = fix.speed != null && fix.speed >= 0 && fix.speed < 0.4;
-    if (!reached(distance, still ? Math.max(10, uncertainty) : uncertainty)) {
+    if (!moving(last, reliable, sample, distance, nowMs - metrics.originAt)) {
       return nowMs - recordedAt < STATIONARY_INTERVAL_MS ? null : checkpointStationary(metrics);
     }
     metrics.distanceM += distance;
@@ -162,13 +200,28 @@ export function addFix(metrics: Metrics, fix: GpsFix, nowMs: number): TrackPoint
 }
 
 export function paceSeconds(activeMs: number, distanceM: number): number | null {
-  return activeMs > 0 && reached(distanceM, 10) ? Math.round(activeMs / distanceM) : null;
+  if (
+    !Number.isFinite(activeMs) ||
+    !Number.isFinite(distanceM) ||
+    activeMs <= 0 ||
+    !reached(distanceM, 10)
+  )
+    return null;
+  return Math.round(activeMs / distanceM);
 }
 
-export function recentPaceSeconds({ points }: Metrics): number | null {
+export function recentPaceSeconds({
+  points,
+  reliable,
+  recordedAt,
+  quality,
+}: Metrics): number | null {
   const end = points[points.length - 1];
-  if (!end) return null;
-  const cutoff = end.activeMs - PACE_WINDOW_MS;
+  if (!end || !reliable || quality !== 'ok') return null;
+  // Reflect a confirmed stop immediately, even before the next storage checkpoint.
+  const stopped = stationary(reliable.fix) || metres(end, reliable.fix) < 1;
+  const activeMs = end.activeMs + (stopped ? reliable.at - recordedAt : 0);
+  const cutoff = activeMs - PACE_WINDOW_MS;
   let start = end;
   for (let i = points.length - 2; i >= 0; i--) {
     const point = points[i];
@@ -180,7 +233,7 @@ export function recentPaceSeconds({ points }: Metrics): number | null {
     }
     start = point;
   }
-  return paceSeconds(end.activeMs - start.activeMs, end.distanceM - start.distanceM);
+  return paceSeconds(activeMs - start.activeMs, end.distanceM - start.distanceM);
 }
 
 // Interpolate the crossing between fixes. Pauses and signal gaps add neither

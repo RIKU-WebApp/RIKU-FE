@@ -8,6 +8,38 @@ type Phase = 'idle' | 'waiting' | 'running' | 'paused' | 'finished';
 const unsaved = new Map<string, { run: SavedRun; finishing: boolean }>();
 const saveFailure =
   '기기에 저장하지 못했어요. 이 화면을 닫지 말고 저장 공간을 확인한 뒤 다시 시도해 주세요.';
+const signalTimeout = 15_000;
+const firstFixLimit = 60_000;
+const permissionDenied =
+  '위치 권한이 차단됐어요. 휴대폰 위치 서비스를 켜고 브라우저와 사이트의 위치 권한을 허용한 뒤 다시 시도해 주세요. 앱 안이라면 Safari 또는 Chrome에서 열어 주세요.';
+const unsupported =
+  '이 화면에서는 위치를 사용할 수 없어요. 주소를 복사해 Safari 또는 Chrome에서 열어 주세요.';
+
+function locationSource() {
+  try {
+    return navigator.geolocation;
+  } catch {
+    // Some embedded browsers throw even when reading this property.
+    return undefined;
+  }
+}
+
+function clearLocation(source: Geolocation, id: number) {
+  try {
+    source.clearWatch(id);
+  } catch {
+    // A detached WebView may already have discarded the watch. Late fixes
+    // still fail the generation check, and the clock and lock must be released.
+  }
+}
+
+async function releaseScreen(lock: WakeLockSentinel) {
+  try {
+    await lock.release();
+  } catch {
+    // A failed release must never interrupt the final checkpoint.
+  }
+}
 
 export class Recorder {
   static pending(owner: string) {
@@ -21,7 +53,7 @@ export class Recorder {
   readonly metrics;
   readonly run: SavedRun;
   phase: Phase;
-  notice = '';
+  private message = '';
   saveError = '';
   conflict = false;
   saving = false;
@@ -29,7 +61,8 @@ export class Recorder {
   private dirty = false;
   private finishing = false;
   private generation = 0;
-  private watch: number | null = null;
+  private stopLocation?: () => void;
+  private stopPermission?: () => void;
   private lock: WakeLockSentinel | null = null;
   private timer?: number;
   private since: number | null = null;
@@ -46,12 +79,12 @@ export class Recorder {
     this.run.points = this.metrics.points;
     this.phase = saved?.finished ? 'finished' : saved ? 'paused' : 'idle';
     if (this.phase === 'paused')
-      this.notice = '이전 기록을 불러왔어요. 재개를 누르면 이어서 측정해요.';
+      this.message = '이전 기록을 불러왔어요. 재개를 누르면 이어서 측정해요.';
     const pending = unsaved.get(owner);
     if (pending && pending.run === saved) {
       this.finishing = pending.finishing;
       this.saveError = saveFailure;
-      this.notice = '';
+      this.message = '';
     }
   }
 
@@ -65,15 +98,43 @@ export class Recorder {
 
   get signalLost() {
     return (
-      this.tracking && performance.now() - (this.metrics.reliable?.at ?? this.waitedSince) > 15000
+      this.tracking &&
+      performance.now() - (this.metrics.reliable?.at ?? this.waitedSince) >= signalTimeout
     );
+  }
+
+  get notice() {
+    if (this.phase === 'waiting' && this.signalLost) {
+      return '위치를 찾는 데 시간이 걸려요. 휴대폰 위치 서비스와 정확한 위치를 켜 주세요. 취소 후 다시 시도할 수 있어요.';
+    }
+    return this.message;
+  }
+
+  // Some browsers report permission revocation without a position error.
+  // Keep watchPosition in the original click and never wait for this optional query.
+  private async observePermission(generation: number) {
+    try {
+      const status = await navigator.permissions?.query({ name: 'geolocation' });
+      if (!status || !this.canRecord(generation)) return;
+      const check = () => {
+        if (this.canRecord(generation) && status.state !== 'granted') this.pause(permissionDenied);
+      };
+      if (status.state === 'denied') {
+        this.pause(permissionDenied);
+        return;
+      }
+      status.addEventListener('change', check);
+      this.stopPermission = () => status.removeEventListener('change', check);
+    } catch {
+      // WebViews without geolocation permission queries still use watch errors.
+    }
   }
 
   private async keepScreenOn(generation: number) {
     try {
       const lock = await navigator.wakeLock?.request('screen');
       if (!lock) return;
-      if (generation !== this.generation) return void lock.release().catch(() => {});
+      if (!this.canRecord(generation)) return void releaseScreen(lock);
       this.lock = lock;
       this.keepingAwake = !lock.released;
       lock.addEventListener(
@@ -98,6 +159,12 @@ export class Recorder {
       this.pause('화면이 닫혔거나 로그인 상태가 변경되어 멈췄어요.');
       return false;
     }
+    if (this.phase === 'waiting' && performance.now() - this.waitedSince >= firstFixLimit) {
+      this.pause(
+        '1분 동안 정확한 위치를 찾지 못했어요. 휴대폰 위치 서비스와 위치 권한을 확인한 뒤 탁 트인 곳에서 다시 시도해 주세요.'
+      );
+      return false;
+    }
     return true;
   }
 
@@ -111,15 +178,22 @@ export class Recorder {
       !this.authorized()
     )
       return;
-    if (!window.isSecureContext || !navigator.geolocation) {
-      this.notice = 'HTTPS로 접속한 Safari 또는 Chrome에서 위치 기능을 켜 주세요.';
+    if (!window.isSecureContext) {
+      this.message =
+        '위치는 보안 연결에서만 사용할 수 있어요. Safari 또는 Chrome에서 HTTPS 주소를 열어 주세요.';
+      this.change();
+      return;
+    }
+    const source = locationSource();
+    if (typeof source?.watchPosition !== 'function' || typeof source.clearWatch !== 'function') {
+      this.message = unsupported;
       this.change();
       return;
     }
 
     this.phase = 'waiting';
     this.waitedSince = performance.now();
-    this.notice = '';
+    this.message = '';
     this.change();
     const generation = ++this.generation;
     const requested = Date.now();
@@ -129,7 +203,7 @@ export class Recorder {
     }, 500);
 
     try {
-      const id = navigator.geolocation.watchPosition(
+      const id = source.watchPosition(
         ({ coords, timestamp: rawTime }) => {
           if (!this.canRecord(generation)) return;
           // WebKit builds can deliver a microsecond epoch. Validate its age in
@@ -142,7 +216,8 @@ export class Recorder {
             age > 12000 ||
             (this.phase === 'waiting' && timestamp < requested)
           ) {
-            this.notice = '오래된 위치를 제외했어요. 새 신호를 기다리고 있어요.';
+            this.metrics.quality = 'stale';
+            this.message = '오래된 위치를 제외했어요. 새 신호를 기다리고 있어요.';
             this.change();
             return;
           }
@@ -159,9 +234,9 @@ export class Recorder {
             now
           );
           const quality = this.metrics.quality;
-          this.notice =
+          this.message =
             quality === 'weak'
-              ? '정확도가 낮아요. 탁 트인 곳에서 기다려 주세요.'
+              ? '위치 정확도가 낮아요. 휴대폰에서 정확한 위치를 켜고 탁 트인 곳에서 기다려 주세요.'
               : quality === 'jump'
                 ? '갑자기 튄 위치를 제외했어요.'
                 : quality === 'stale'
@@ -180,27 +255,37 @@ export class Recorder {
         (error) => {
           if (!this.canRecord(generation)) return;
           if (error.code === 1) {
-            this.pause('브라우저의 사이트 설정과 휴대폰 설정에서 위치 권한을 허용해 주세요.');
+            this.pause(permissionDenied);
             return;
           }
-          this.notice = '신호를 다시 찾고 있어요. 휴대폰의 정확한 위치 설정을 확인해 주세요.';
+          this.metrics.quality = 'weak';
+          this.message =
+            error.code === 3
+              ? '위치 요청 시간이 초과됐어요. 탁 트인 곳에서 잠시 기다려 주세요. 자동으로 다시 찾고 있어요.'
+              : '현재 위치를 받을 수 없어요. 휴대폰 위치 서비스와 정확한 위치를 켜 주세요. 자동으로 다시 찾고 있어요.';
           this.change();
         },
-        { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
+        { enableHighAccuracy: true, maximumAge: 0, timeout: signalTimeout }
       );
-      if (generation === this.generation) this.watch = id;
-      else navigator.geolocation.clearWatch(id);
-    } catch {
-      this.pause('위치 센서를 사용할 수 없어요. 브라우저의 위치 설정을 확인해 주세요.');
+      if (generation !== this.generation) return clearLocation(source, id);
+      this.stopLocation = () => clearLocation(source, id);
+      // A watch-only simulation source is independent of the phone's permissions.
+      if (typeof source.getCurrentPosition === 'function') void this.observePermission(generation);
+    } catch (error) {
+      this.pause(
+        error instanceof Error && error.name === 'SecurityError' ? permissionDenied : unsupported
+      );
     }
   }
 
   private stop() {
     this.generation++;
-    if (this.watch !== null) navigator.geolocation.clearWatch(this.watch);
-    this.watch = null;
+    this.stopLocation?.();
+    this.stopLocation = undefined;
+    this.stopPermission?.();
+    this.stopPermission = undefined;
     window.clearInterval(this.timer);
-    void this.lock?.release().catch(() => {});
+    if (this.lock) void releaseScreen(this.lock);
     this.lock = null;
     this.keepingAwake = false;
     this.run.elapsedMs = this.elapsedMs;
@@ -213,7 +298,7 @@ export class Recorder {
     if (!this.tracking) return;
     const measuring = this.phase === 'running';
     this.stop();
-    this.notice = message;
+    this.message = message;
     if (measuring) this.checkpoint();
     this.change();
   }
@@ -221,7 +306,7 @@ export class Recorder {
   finish() {
     if (this.phase !== 'paused' || this.saving || this.saveError || !this.authorized()) return;
     this.finishing = true;
-    this.notice = '';
+    this.message = '';
     this.checkpoint();
   }
 

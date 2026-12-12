@@ -21,7 +21,13 @@ export function sameMember(session: GpsSession) {
   if (!token || getSignedInUserId() !== session.userId || Date.now() >= session.expiresAt)
     return false;
   try {
-    return jwtDecode(token.replace(/^Bearer\s+/i, '')).sub === session.userId;
+    const next = jwtDecode(token.replace(/^Bearer\s+/i, ''));
+    return (
+      next.sub === session.userId &&
+      typeof next.exp === 'number' &&
+      Number.isFinite(next.exp) &&
+      next.exp * 1000 > Date.now()
+    );
   } catch {
     return false;
   }

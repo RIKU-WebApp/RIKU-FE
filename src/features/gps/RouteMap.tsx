@@ -16,12 +16,14 @@ function createView(container: HTMLDivElement) {
     zoomControl: false,
     scrollWheelZoom: false,
     zoomAnimation: false,
+    zoomSnap: 0.1,
     maxZoom: 19,
   });
   return {
     map,
     drawn: 0,
     live: false,
+    overview: false,
     bounds: L.latLngBounds([]),
     line: null as L.Polyline | null,
     start: L.circleMarker([0, 0], {
@@ -46,8 +48,8 @@ type View = ReturnType<typeof createView>;
 function frame({ map, bounds }: View) {
   map.fitBounds(bounds, {
     maxZoom: 18,
-    paddingTopLeft: [26, 64],
-    paddingBottomRight: [58, 52],
+    paddingTopLeft: [16, 51],
+    paddingBottomRight: [44, 34],
     animate: false,
   });
 }
@@ -62,7 +64,7 @@ function draw(view: View, points: TrackPoint[], count: number) {
     if (split || !view.line || i % 512 === 0) {
       view.line = L.polyline(split ? [] : [coordinates(points[i - 1])], {
         color: green,
-        weight: 5,
+        weight: 4,
         interactive: false,
       }).addTo(map);
     }
@@ -84,8 +86,22 @@ export default function RouteMap({ points, count, live }: Props) {
     if (!container.current) return;
     const current = createView(container.current);
     view.current = current;
-    current.map.on('dragstart', () => setFollowing(false));
+    current.map.on('dragstart', () => {
+      current.overview = false;
+      setFollowing(false);
+    });
+    const resize =
+      typeof ResizeObserver === 'undefined'
+        ? undefined
+        : new ResizeObserver(() => {
+            const el = current.map.getContainer();
+            if (!el?.clientWidth || !el.clientHeight) return;
+            current.map.invalidateSize({ animate: false });
+            if (current.drawn && (!current.live || current.overview)) frame(current);
+          });
+    resize?.observe(container.current);
     return () => {
+      resize?.disconnect();
       current.map.remove();
       view.current = null;
     };
@@ -102,7 +118,11 @@ export default function RouteMap({ points, count, live }: Props) {
       else if (!map.getBounds().pad(-0.28).contains(end.getLatLng())) {
         map.panTo(end.getLatLng(), { animate: false });
       }
-    } else if (first || (current.live && !live)) {
+    } else if (
+      first ||
+      (current.live && !live) ||
+      (current.overview && !map.getBounds().pad(-0.1).contains(end.getLatLng()))
+    ) {
       frame(current);
     }
     current.live = live;
@@ -137,10 +157,18 @@ export default function RouteMap({ points, count, live }: Props) {
 
   function toggleFollow() {
     const current = view.current;
+    if (current) current.overview = false;
     if (current && !following) {
       current.map.setView(current.end.getLatLng(), 17, { animate: false });
     }
     setFollowing(!following);
+  }
+
+  function zoom(delta: number) {
+    const current = view.current;
+    if (!current) return;
+    current.overview = false;
+    current.map.setZoom(current.map.getZoom() + delta);
   }
 
   return (
@@ -156,7 +184,10 @@ export default function RouteMap({ points, count, live }: Props) {
             type="button"
             onClick={() => {
               setFollowing(false);
-              if (view.current) frame(view.current);
+              if (view.current) {
+                view.current.overview = true;
+                frame(view.current);
+              }
             }}
           >
             <Maximize size={15} aria-hidden />
@@ -174,10 +205,10 @@ export default function RouteMap({ points, count, live }: Props) {
           )}
         </div>
         <div className="gps-route-zoom">
-          <button type="button" aria-label="확대" onClick={() => view.current?.map.zoomIn()}>
+          <button type="button" aria-label="확대" onClick={() => zoom(1)}>
             <Plus size={19} />
           </button>
-          <button type="button" aria-label="축소" onClick={() => view.current?.map.zoomOut()}>
+          <button type="button" aria-label="축소" onClick={() => zoom(-1)}>
             <Minus size={19} />
           </button>
         </div>

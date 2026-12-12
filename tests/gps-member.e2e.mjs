@@ -40,6 +40,7 @@ try {
   });
   await context.grantPermissions(['geolocation'], { origin: app });
   const failures = [];
+  let profileMode = 'normal';
   let confirmations = 0;
   await context.route('**/*', (route) => {
     const request = route.request();
@@ -47,6 +48,16 @@ try {
     if (origin === app && request.method() === 'GET') return route.continue();
     if (origin === api) {
       if (request.method() === 'OPTIONS') return route.continue();
+      if (pathname === '/user/profile' && profileMode === 'offline')
+        return route.abort('internetdisconnected');
+      if (pathname === '/user/profile' && profileMode === 'rejected') {
+        return route.fulfill({
+          status: 403,
+          contentType: 'application/json',
+          headers: { 'Access-Control-Allow-Origin': app },
+          body: '{"isSuccess":false}',
+        });
+      }
       if (request.method() === 'POST' && pathname === '/user/login') return route.continue();
       if (request.method() === 'GET' && pathname.startsWith('/user/')) return route.continue();
     }
@@ -89,15 +100,30 @@ try {
     button('로그인').click(),
   ]);
   await page.waitForURL(app + '/tab/my-page');
-  await Promise.all([
-    authenticated('/user/profile'),
-    page.locator('a[href="/record/gps"]').click(),
+  const tabs = page.getByRole('navigation', { name: '하단 메뉴' });
+  assert.deepEqual(await tabs.getByRole('button').allTextContents(), [
+    '홈',
+    '일정',
+    'GPS 러닝',
+    '순위',
+    '마이페이지',
   ]);
+  await page.getByRole('link', { name: /내 GPS 러닝 기록/ }).click();
+  await page.waitForURL(app + '/record/gps?view=history');
+  await page.getByText('이 브라우저에 저장한 러닝이 없어요.').waitFor();
+  await button('뒤로가기').click();
+  await page.waitForURL(app + '/tab/my-page');
+  await page.getByRole('link', { name: /내 GPS 러닝 기록/ }).waitFor();
+  await Promise.all([authenticated('/user/profile'), button('GPS 러닝').click()]);
   await page.waitForURL(app + '/record/gps');
+  await button('러닝 시작').waitFor();
+  assert.equal(await button('GPS 러닝').getAttribute('aria-current'), 'page');
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await button('러닝 시작').click();
   // The initial context position may have been sampled before login.
   await context.setGeolocation(position(0));
   await button('일시정지').waitFor();
+  assert.equal(await tabs.count(), 0, 'No accidental tab switching while recording');
   // Keep real browser timestamps and the native watchPosition callback.
   for (let step = 1; step <= 4; step++) {
     await delay(3000);
@@ -109,6 +135,26 @@ try {
   }
 
   await button('일시정지').click();
+  await button('GPS 러닝').waitFor();
+  // Return from a background transition with a verified, unexpired session.
+  // A transport failure can reuse it. An explicit rejection must hide the run.
+  const restorePage = () =>
+    page.evaluate(() => {
+      const event = new Event('pageshow');
+      Object.defineProperty(event, 'persisted', { value: true });
+      window.dispatchEvent(event);
+    });
+  profileMode = 'offline';
+  await restorePage();
+  await page.getByText(/네트워크가 불안정해요/).waitFor();
+  await button('재개').waitFor();
+  profileMode = 'rejected';
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await button('다시 확인').waitFor();
+  assert.equal(await page.getByTestId('gps-distance').isVisible(), false);
+  profileMode = 'normal';
+  await Promise.all([authenticated('/user/profile'), button('다시 확인').click()]);
+  await button('재개').waitFor();
   await button('종료하고 저장').click();
   await button('기록증 만들기').waitFor();
   assert.equal(confirmations, 1);

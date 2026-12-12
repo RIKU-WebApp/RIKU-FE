@@ -68,7 +68,7 @@ function App() {
   return (
     <Router>
       <RouteTracker />
-      <div className="min-w-{375px} max-w-full font-AppleSDGothicNeo overflow-y-auto">
+      <div className="max-w-full font-AppleSDGothicNeo overflow-y-auto has-[.gps-tracking]:overflow-visible">
         <Routes>
           <Route path="/" element={<OnbordingPage />} />
           <Route path="/login" element={<LoginPage />} />
@@ -113,7 +113,7 @@ function App() {
             <Route path="/make/event" element={<EventMake />} />
             <Route path="/make/training" element={<TrainingMake />} />
 
-            {/* 메인화면, 일정, 순위, 마이페이지를 오고가는 MainTabLayout 페이지 */}
+            {/* 러닝 탭은 측정 중 실수로 이동하지 않게 자체 하단 메뉴를 사용한다. */}
             <Route path="/tab" element={<MainTabLayout />}>
               <Route index element={<NewMain />} /> {/* /tab → 기본 탭 */}
               <Route path="main" element={<NewMain />} />

@@ -331,12 +331,13 @@ function MyPage() {
       </div>
 
       <Link
-        to="/record/gps"
+        to="/record/gps?view=history"
+        state={{ fromTab: '/tab/my-page' }}
         className="mb-3 flex w-full max-w-sm items-center gap-3 rounded-xl bg-[#124531] px-4 py-4 text-white"
       >
         <Route size={24} color="#c5fa70" />
-        <span className="flex-1 text-lg font-bold">GPS 러닝</span>
-        <span className="text-sm">경로와 페이스 기록</span>
+        <span className="flex-1 text-lg font-bold">내 GPS 러닝 기록</span>
+        <span className="text-sm">경로와 페이스</span>
         <ChevronRight size={18} />
       </Link>
       <MyBadgePreview />

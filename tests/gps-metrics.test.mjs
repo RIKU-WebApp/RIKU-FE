@@ -84,6 +84,35 @@ test('속도 정보가 없어도 정지 중 남북으로 3 m씩 번갈아 흔들
   assert.equal(run.activeMs, 60_000);
 });
 
+test('정지 중 정확도 경계에서 왕복하거나 속도 0인 기기가 서서히 표류해도 합산하지 않는다', () => {
+  for (const [radius, interval, speed] of [
+    [5, 1, null],
+    [5.8, 1, 0],
+    [9, 2, 0],
+  ]) {
+    const run = createMetrics();
+    for (let i = 0; i <= 60; i += interval) {
+      send(run, (i / interval) % 2 ? radius : -radius, i, { speed });
+    }
+    breakSegment(run);
+    assert.equal(run.distanceM, 0);
+    assert.equal(run.activeMs, 60_000);
+  }
+  const run = createMetrics();
+  for (let i = 0; i <= 60; i++) send(run, i / 2, i, { speed: 0 });
+  assert.equal(run.distanceM, 0);
+  assert.equal(send(run, 33, 61, { speed: 3 }).segment, 1);
+  send(run, 45, 65, { speed: 3 });
+  close(run.distanceM, 12);
+});
+
+test('기기가 달리는 내내 속도 0을 보고해도 같은 방향으로 계속 움직이면 측정한다', () => {
+  const run = createMetrics();
+  for (let i = 0; i <= 60; i++) send(run, 3 * i, i, { speed: 0 });
+  close(run.distanceM, 180);
+  assert.equal(run.activeMs, 60_000);
+});
+
 test('반경 5 m 내 원판 잡음을 더한 정지, 보행, 달리기에서 거리를 과대 합산하지 않는다', () => {
   for (const speed of [0, 1, 3]) {
     let seed = 17;
@@ -127,6 +156,33 @@ test('지속적인 과속 신호는 구간 이동으로 합산하지 않는다',
   for (let i = 0; i <= 60; i++) send(run, i * 25, i);
   assert.equal(run.distanceM, 0);
   assert.equal(run.activeMs, 0);
+});
+
+test('표본마다 허용한 위치 오차가 누적되어 고빈도 과속을 정상 러닝으로 인정하지 않는다', () => {
+  for (const [step, interval] of [
+    [3, 0.25],
+    [11, 1],
+  ]) {
+    const run = createMetrics();
+    for (let i = 0; i <= 60 / interval; i++) send(run, step * i, interval * i, { accuracy: 1 });
+    assert.equal(run.distanceM, 0);
+    assert.equal(run.activeMs, 0);
+  }
+});
+
+test('10초간 정확도가 떨어졌다가 80 m 밖에서 복구된 신호는 이전 경로에 연결하지 않는다', () => {
+  const run = createMetrics();
+  send(run, 0, 0);
+  for (let i = 1; i <= 10; i++) send(run, 8 * i, i, { accuracy: 50 });
+  assert.equal(send(run, 80, 10.5, { t: epoch + 10_000 }), null);
+  assert.equal(run.quality, 'stale');
+  const recovered = send(run, 80, 11);
+  assert.equal(recovered.segment, 1);
+  assert.equal(recovered.distanceM, 0);
+  assert.equal(recovered.activeMs, 0);
+  send(run, 95, 16);
+  close(run.distanceM, 15);
+  assert.equal(run.activeMs, 5000);
 });
 
 test('반복된 점프로 허용 거리가 커지지 않으며 재획득한 위치에서 이어진다', () => {
@@ -237,6 +293,31 @@ test('최근 페이스는 최근 구간의 마지막 30초를 선형 보간한�
   assert.equal(paceSeconds(run.activeMs, run.distanceM), 324);
   assert.equal(paceSeconds(5000, 9), null);
   assert.equal(paceSeconds(0, 1000), null);
+  assert.equal(paceSeconds(Infinity, 1000), null);
+  assert.equal(paceSeconds(5000, Infinity), null);
+});
+
+test('정지 직후 최신 신뢰 신호까지 최근 페이스에 반영하고 일시정지 후 초기화한다', () => {
+  const run = createMetrics();
+  for (let i = 0; i <= 30; i++) send(run, i * 3.5, i, { speed: 3.5 });
+  assert.equal(recentPaceSeconds(run), 286);
+  for (let i = 31; i <= 39; i++) send(run, 105, i, { speed: 0 });
+  assert.equal(recentPaceSeconds(run), 408);
+  breakSegment(run);
+  assert.equal(recentPaceSeconds(run), null);
+  assert.equal(recentPaceSeconds(createMetrics(run.points)), null);
+});
+
+test('고도 오차를 수평 거리에 포함하지 않고 일시정지 전후의 1 km 경계를 보간한다', () => {
+  const run = createMetrics();
+  for (let i = 0; i <= 99; i++) send(run, i * 10, i * 3, { altitude: i % 2 ? 500 : -50 });
+  close(run.distanceM, 990);
+  breakSegment(run);
+  send(run, 5000, 600);
+  send(run, 5020, 608);
+  close(run.distanceM, 1010);
+  assert.deepEqual(kmSplits(run.points), [301]);
+  assert.equal(recentPaceSeconds(run), 400);
 });
 
 test('정확히 10 m와 5 km에 도달했을 때 부동소수점 오차로 결과가 빠지지 않는다', () => {

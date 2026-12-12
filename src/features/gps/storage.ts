@@ -15,6 +15,9 @@ export type SavedRun = RunSummary & { points: TrackPoint[] };
 
 type StoredRun = { owner: string; draftOwner?: string; summary: RunSummary };
 
+const STORAGE_TIMEOUT_MS = 15_000;
+const storageTimeout = () => new DOMException('기기 저장소가 응답하지 않습니다.', 'TimeoutError');
+
 export class RunConflictError extends Error {
   constructor() {
     super('다른 탭에서 기록을 변경했습니다. 기록 목록을 다시 확인해 주세요.');
@@ -42,17 +45,36 @@ function request<T>(operation: IDBRequest<T>): Promise<T> {
   });
 }
 
-async function openDatabase() {
-  const opening = indexedDB.open('riku-gps', 1);
-  opening.onupgradeneeded = () => {
-    const db = opening.result;
-    const runs = db.createObjectStore('runs', { keyPath: ['owner', 'summary.id'] });
-    runs.createIndex('owner', 'owner');
-    // Finished runs omit draftOwner, so the unique index only covers open runs.
-    runs.createIndex('draft', 'draftOwner', { unique: true });
-    db.createObjectStore('chunks');
-  };
-  return request(opening);
+function openDatabase(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const opening = indexedDB.open('riku-gps', 1);
+    // A queued open can hang behind a pending delete without firing "blocked".
+    // IndexedDB cannot cancel an open, so release any late connection immediately.
+    let abandoned = false;
+    const fail = (error: DOMException | null) => {
+      abandoned = true;
+      clearTimeout(timer);
+      reject(error);
+    };
+    const timer = setTimeout(() => fail(storageTimeout()), STORAGE_TIMEOUT_MS);
+    opening.onblocked = () =>
+      fail(new DOMException('다른 탭이 기기 저장소를 사용 중입니다.', 'InvalidStateError'));
+    opening.onerror = () => fail(opening.error);
+    opening.onupgradeneeded = () => {
+      if (abandoned) return opening.transaction?.abort();
+      const db = opening.result;
+      const runs = db.createObjectStore('runs', { keyPath: ['owner', 'summary.id'] });
+      runs.createIndex('owner', 'owner');
+      // Finished runs omit draftOwner, so the unique index only covers open runs.
+      runs.createIndex('draft', 'draftOwner', { unique: true });
+      db.createObjectStore('chunks');
+    };
+    opening.onsuccess = () => {
+      clearTimeout(timer);
+      if (abandoned) return opening.result.close();
+      resolve(opening.result);
+    };
+  });
 }
 
 async function transaction<T>(
@@ -62,28 +84,33 @@ async function transaction<T>(
 ): Promise<T> {
   if (!owner.trim()) throw new Error('로그인 정보가 없습니다.');
   const db = await openDatabase();
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const tx = db.transaction(['runs', 'chunks'], mode);
     const committed = new Promise<void>((resolve, reject) => {
+      timer = setTimeout(() => reject(storageTimeout()), STORAGE_TIMEOUT_MS);
       tx.oncomplete = () => resolve();
       tx.onabort = () => reject(tx.error ?? new Error('기록 저장이 취소되었습니다.'));
     });
     try {
-      const value = await work(tx.objectStore('runs'), tx.objectStore('chunks'));
-      // Individual requests can succeed before a quota error aborts the commit.
-      await committed;
+      // A stalled request must not hide a timeout or a failed commit. A completed
+      // request alone is not proof that the browser had space for the write.
+      const [value] = await Promise.all([
+        work(tx.objectStore('runs'), tx.objectStore('chunks')),
+        committed,
+      ]);
       return value;
     } catch (error) {
       try {
         tx.abort();
       } catch {
-        // A failed request may have already aborted the transaction.
+        // The transaction may already be committing or aborted.
       }
-      await committed.catch(() => {});
       if (error instanceof Error && error.name === 'ConstraintError') throw new RunConflictError();
       throw error;
     }
   } finally {
+    clearTimeout(timer);
     db.close();
   }
 }

@@ -134,6 +134,71 @@ test('저장소 접근 제한과 용량 초과를 완료로 표시하지 않고 
   assert.deepEqual(await loadRun('f', run.id), { ...summary, points: run.points });
 });
 
+test('저장소가 차단되거나 열리지 않아도 대기를 끝내고 뒤늦게 열린 연결을 닫는다', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const run = { ...createRun(), points: [point(0)] };
+  for (const blocked of [true, false]) {
+    const db = { close: t.mock.fn(), transaction: t.mock.fn() };
+    const opening = { result: db, transaction: { abort: t.mock.fn() } };
+    const stalled = t.mock.method(indexedDB, 'open', () => opening);
+    const saving = saveRun(t.name, run);
+    if (blocked) opening.onblocked();
+    else t.mock.timers.tick(15_000);
+    await assert.rejects(saving, { name: blocked ? 'InvalidStateError' : 'TimeoutError' });
+    opening.onupgradeneeded();
+    assert.equal(opening.transaction.abort.mock.callCount(), 1);
+    opening.onsuccess();
+    assert.equal(db.close.mock.callCount(), 1);
+    assert.equal(db.transaction.mock.callCount(), 0);
+    stalled.mock.restore();
+  }
+  assert.deepEqual(await listRuns(t.name), []);
+  const saved = await saveRun(t.name, run);
+  assert.deepEqual(await loadRun(t.name, run.id), { ...saved, points: run.points });
+});
+
+test('조회 또는 커밋이 지연되면 트랜잭션을 취소하고 직전 경로를 보존한다', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const run = { ...createRun(), points: [point(0)] };
+  Object.assign(run, await saveRun(t.name, run));
+  const previous = await loadRun(t.name, run.id);
+  run.points.push(point(1));
+  for (const method of ['get', 'put']) {
+    const queued = Promise.withResolvers();
+    const original = IDBObjectStore.prototype[method];
+    const intercept = t.mock.method(IDBObjectStore.prototype, method, function (...args) {
+      const request = original.apply(this, args);
+      queued.resolve();
+      return request;
+    });
+    const saving = saveRun(t.name, run);
+    await queued.promise;
+    t.mock.timers.tick(15_000);
+    await assert.rejects(saving, { name: 'TimeoutError' });
+    intercept.mock.restore();
+    assert.deepEqual(await loadRun(t.name, run.id), previous);
+  }
+  const saved = await saveRun(t.name, run);
+  assert.deepEqual(await loadRun(t.name, run.id), { ...saved, points: run.points });
+});
+
+test('경로만 삭제하다가 저장 공간이 부족해도 원래 경로가 남고 다시 삭제할 수 있다', async (t) => {
+  const run = { ...createRun(), points: [point(0), point(1)], finished: true };
+  const saved = await saveRun(t.name, run);
+  const full = t.mock.method(IDBObjectStore.prototype, 'put', () => {
+    throw new DOMException('Quota exceeded', 'QuotaExceededError');
+  });
+  await assert.rejects(removeRoute(t.name, saved), { name: 'QuotaExceededError' });
+  full.mock.restore();
+  assert.deepEqual(await loadRun(t.name, run.id), { ...saved, points: run.points });
+  await removeRoute(t.name, saved);
+  const restored = await loadRun(t.name, run.id);
+  assert.deepEqual(restored.points, []);
+  assert.equal(restored.distanceM, saved.distanceM);
+  await deleteRun(t.name, restored);
+  assert.equal(await loadRun(t.name, run.id), null);
+});
+
 test('장시간 측정 중 호출 시점까지의 새 좌표만 증분 저장한다', async (t) => {
   const run = createRun();
   run.points = Array.from({ length: 10800 }, (_, i) => point(i));
