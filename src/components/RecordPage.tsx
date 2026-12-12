@@ -1,4 +1,5 @@
 import { request, errorMessage } from '../features/improvements/shared';
+import { getSignedInUserId } from '@features/auth/api/tokenAuth';
 import { previewFeaturesEnabled } from '../shared/config/features';
 import React, { useMemo, useRef, useState, useEffect, useLayoutEffect } from 'react';
 import { RecentCertificates } from '../features/improvements/SavedCertificates';
@@ -149,9 +150,28 @@ const toYMD = (d: Date): string => {
 /* ===== 메인 ===== */
 const RecordPage: React.FC = () => {
   const navigate = useNavigate();
-  const saved = useLocation().state?.record as {title:string;date:string;distanceKm:number;minutes:number} | undefined;
+  const incoming = useLocation().state?.record as
+    | { title: string; date: string; distanceKm: number; minutes: number; seconds?: number; pace?: number; gpsUserId?: string }
+    | undefined;
+  const gpsOwner = incoming?.gpsUserId;
+  const saved = !gpsOwner || gpsOwner === getSignedInUserId() ? incoming : undefined;
+  useEffect(() => {
+    if (!gpsOwner) return;
+    const checkOwner = () => {
+      if (getSignedInUserId() !== gpsOwner) navigate('/record/gps', { replace: true });
+    };
+    checkOwner();
+    window.addEventListener('storage', checkOwner);
+    window.addEventListener('pageshow', checkOwner);
+    return () => {
+      window.removeEventListener('storage', checkOwner);
+      window.removeEventListener('pageshow', checkOwner);
+    };
+  }, [gpsOwner, navigate]);
   const [distance,setDistance] = useState<string|null>(saved ? String(saved.distanceKm) : null);
-  const savedPace = saved && saved.distanceKm > 0 ? Math.round(saved.minutes * 60 / saved.distanceKm) : 0;
+  const savedPace = saved && saved.distanceKm > 0
+    ? saved.pace ?? Math.round((saved.minutes * 60 + (saved.seconds ?? 0)) / saved.distanceKm)
+    : 0;
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
 
   // 입력 데이터 상태
@@ -160,7 +180,7 @@ const RecordPage: React.FC = () => {
     date: saved?.date || '',
     timeHH: saved ? String(Math.floor(saved.minutes / 60)) : '',
     timeMM: saved ? String(saved.minutes % 60) : '',
-    timeSS: saved ? '0' : '',
+    timeSS: saved ? String(saved.seconds ?? 0) : '',
     paceMM: saved ? String(Math.floor(savedPace / 60)) : '',
     paceSS: saved ? String(savedPace % 60).padStart(2, '0') : '',
     distanceKm: saved?.distanceKm || 0,
@@ -259,6 +279,7 @@ const RecordPage: React.FC = () => {
       });
 
       if (!blob) throw new Error('기록증을 만들지 못했습니다.');
+      if (gpsOwner && gpsOwner !== getSignedInUserId()) throw new Error('로그인 계정이 바뀌었습니다.');
       if (save) {
         const form = new FormData();
         form.append('title', run.title);

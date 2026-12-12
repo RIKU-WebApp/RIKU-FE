@@ -1,53 +1,37 @@
-//Icon들 import
+import { MdDirectionsRun } from 'react-icons/md';
 import useNavBar from '@shared/hooks/useNavBar';
 import MainIcon from '@assets/navi-icon/main-icon.svg?react';
 import CalendarIcon from '@assets/navi-icon/calendar-icon.svg?react';
 import RankingIcon from '@assets/navi-icon/ranking-icon.svg?react';
 import MyPageIcon from '@assets/navi-icon/mypage-icon.svg?react';
 
-// NavBar 컴포넌트
-function NavBar() {
-  const { handleNavigation, getIconColor, getTextColor, handleHomeClick } = useNavBar();
+const tabs = [
+  ['main', '홈', MainIcon],
+  ['schedule', '일정', CalendarIcon],
+  ['gps', 'GPS 러닝', MdDirectionsRun],
+  ['ranking', '순위', RankingIcon],
+  ['mypage', '마이페이지', MyPageIcon],
+] as const;
+
+export default function NavBar({ onMeasure }: { onMeasure?: () => void }) {
+  const { selected, select } = useNavBar();
   return (
-    <div className="w-full">
-      {/* 네비게이션 바 */}
-
-      <nav className="fixed bottom-0 left-1/2 transform -translate-x-1/2 flex justify-between items-center max-w-[430px] w-full h-16 border-t-[1.5px] border-gray-300 bg-white z-[1000]">
-        {/* 홈 아이콘 */}
-        <div className="w-1/4 flex flex-col items-center cursor-pointer" onClick={handleHomeClick}>
-          <MainIcon className={`w-6 h-6 ${getIconColor('main')}`} />
-          <div className={`text-xs ${getTextColor('main')}`}>홈</div>
-        </div>
-
-        {/* 일정 아이콘 */}
-        <div
-          className="w-1/4 flex flex-col items-center cursor-pointer"
-          onClick={() => handleNavigation('/tab/schedule-page', 'schedule-page')}
+    <nav
+      aria-label="하단 메뉴"
+      className="fixed bottom-0 left-1/2 z-[1000] grid w-full max-w-[430px] -translate-x-1/2 grid-cols-5 border-t-[1.5px] border-gray-300 bg-white pb-[env(safe-area-inset-bottom)]"
+    >
+      {tabs.map(([tab, label, Icon]) => (
+        <button
+          key={tab}
+          type="button"
+          aria-current={selected === tab ? 'page' : undefined}
+          className={`flex h-16 min-w-0 flex-col items-center justify-center whitespace-nowrap text-xs ${selected === tab ? 'font-bold text-kuDarkGreen' : 'text-gray-400'}`}
+          onClick={() => (tab === 'gps' && onMeasure ? onMeasure() : select(tab))}
         >
-          <CalendarIcon className={`w-6 h-6 ${getIconColor('schedule-page')}`} />
-          <div className={`text-xs ${getTextColor('schedule-page')}`}>일정</div>
-        </div>
-
-        {/* 순위 아이콘 */}
-        <div
-          className="w-1/4 flex flex-col items-center cursor-pointer"
-          onClick={() => handleNavigation('/tab/ranking-page', 'ranking-page')}
-        >
-          <RankingIcon className={`w-6 h-6 ${getIconColor('ranking-page')}`} />
-          <div className={`text-xs ${getTextColor('ranking-page')}`}>순위</div>
-        </div>
-
-        {/* 마이페이지 아이콘 */}
-        <div
-          className="w-1/4 flex flex-col items-center cursor-pointer"
-          onClick={() => handleNavigation('/tab/my-page', 'my-page')}
-        >
-          <MyPageIcon className={`w-6 h-6 ${getIconColor('my-page')}`} />
-          <div className={`text-xs ${getTextColor('my-page')}`}>마이페이지</div>
-        </div>
-      </nav>
-    </div>
+          <Icon aria-hidden="true" className="h-6 w-6" />
+          {label}
+        </button>
+      ))}
+    </nav>
   );
 }
-
-export default NavBar;
