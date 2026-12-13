@@ -138,8 +138,8 @@ function Mark({ m, light, accent }: { m: Motif; light: string; accent: string })
 }
 const semesterShield = 'M10 18Q50 -1 90 18V69Q90 90 50 108Q10 90 10 69Z';
 
-export function PatchFrame({motif:m, palette:[base, accent, light], rankFrame, children}:{
-  motif: Motif; palette: string[]; rankFrame?: "monthly" | "semester"; children: ReactNode;
+export function PatchFrame({motif:m, palette:[base, accent, light], rankFrame, rim, children}:{
+  motif: Motif; palette: string[]; rankFrame?: "monthly" | "semester"; rim?: string; children: ReactNode;
 }) {
   const metal = useId().replace(/:/g, '');
   const semester = rankFrame === "semester";
@@ -163,7 +163,7 @@ export function PatchFrame({motif:m, palette:[base, accent, light], rankFrame, c
       </defs>
       {rankFrame && <path d={frame} transform="translate(-3.5 -3.5) scale(1.07)" fill="none"
         stroke={base} strokeWidth="1.65" strokeLinejoin="round"/>}
-      <path d={frame} fill={'url(#' + metal + ')'} stroke={base} strokeWidth="1.4" />
+      <path d={frame} fill={rim ?? 'url(#' + metal + ')'} stroke={rim ?? base} strokeWidth="1.4" />
       <path d={frame} transform="translate(4.5 4.5) scale(.91)" fill={base} />
       <path
         d={frame}
@@ -179,40 +179,48 @@ export function PatchFrame({motif:m, palette:[base, accent, light], rankFrame, c
   );
 }
 
-// Leave air between the ornament, the illustration and the lower grade marks.
+// Keep the original drawing sizes. Only the flagpole and sun ray need clearance.
 const markPlacement: Partial<Record<Motif, string>> = {
-  camp: 'translate(50 50) scale(.89) translate(-50 -43)',
-  sun: 'translate(50 50) scale(.90) translate(-50 -47)',
-  bolt: 'translate(50 50) scale(.85) translate(-50 -49)',
-  compass: 'translate(50 50) scale(.92) translate(-50 -50)',
-  road: 'translate(50 50) scale(.95) translate(-50 -50)',
-  flag: 'translate(50 50) scale(.93) translate(-50 -48)',
-  track: 'translate(50 50) scale(.95) translate(-50 -49)',
+  camp: 'translate(0 7)',
+  sun: 'translate(0 3.5)',
 };
+
+// Four long rays and four shorter diagonals keep the silhouette clear at profile size.
+export function HonorStar({ ink, shieldBase }: { ink: string; shieldBase?: string }) {
+  return <path
+    d="M0 -6 1.08 -2.6 3.85 -3.85 2.6 -1.08 6 0 2.6 1.08 3.85 3.85 1.08 2.6 0 6 -1.08 2.6 -3.85 3.85 -2.6 1.08 -6 0 -2.6 -1.08 -3.85 -3.85 -1.08 -2.6Z"
+    transform={shieldBase ? 'translate(50 22.4) scale(1.836 1.575)' : 'translate(50 21) scale(1.06)'}
+    {...(shieldBase && {stroke: shieldBase, strokeWidth: 1.35, strokeLinejoin: 'round' as const, paintOrder: 'stroke'})}
+    fill={ink}
+  />;
+}
 
 export function BadgePatch({ patch, muted = false }: { patch: Pick<Patch,'motif'|'grade'|'single'>; muted?: boolean }) {
   const { motif: m, grade } = patch;
+  const tight = grade >= 3 && (m === 'camp' || m === 'sun' || m === 'bolt');
   const [base, accent, light] = muted
     ? ['#657166', '#b8beab', '#e5e8d9']
-    : patch.single ? ['#220e09','#ee321b','#ffd2b4'] : metals[grade];
+    : patch.single ? ['#254530', '#a4bc86', '#f6f7dc'] : metals[grade];
   return (
-    <PatchFrame motif={m} palette={[base,accent,light]}>
-      {grade >= 4 ? (
+    <PatchFrame motif={m} palette={[base,accent,light]} rim={patch.single && !muted ? '#151714' : undefined}>
+      {grade === 5 ? <HonorStar ink={light}/> : grade >= 4 ? (
         <path
           d="M50 14.5 52 18.6 56.5 19.3 53.25 22.5 54 27 50 24.85 46 27 46.75 22.5 43.5 19.3 48 18.6Z"
-          transform="translate(50 21) scale(.80) translate(-50 -21)"
+          transform={tight ? 'translate(50 20) scale(.80) translate(-50 -21)' : 'translate(50 21) scale(.80) translate(-50 -21)'}
           fill={light}
         />
-      ) : grade >= 3 && <path d="m46 21 4-5 4 5-4 4z" fill={light} />}
+      ) : grade >= 3 && <path d="m46 21 4-5 4 5-4 4z" transform={tight ? "translate(0 -1)" : undefined} fill={light} />}
       <g transform={grade >= 3 ? markPlacement[m] : undefined}>
         <Mark m={m} light={light} accent={accent} />
       </g>
-      {patch.single && <path d="m36 18 14 5 14-5-14 10z" fill={muted ? accent : '#ff3921'}/>}
-      {Array.from({ length: grade + 1 }, (_, i) => (
+      {patch.single ? <>
+        <path d="m36 18 14 5 14-5-14 10z" fill={accent}/>
+        <path d="M43 75h14" stroke={accent} strokeWidth="2" strokeLinecap="round"/>
+      </> : Array.from({ length: grade + 1 }, (_, i) => (
         <path
           key={i}
           d="m0 -2 2 2-2 2-2-2z"
-          transform={'translate(' + (50 + (i - grade / 2) * 6) + ' 76)'}
+          transform={'translate(' + (50 + (i - grade / 2) * 6) + (tight ? ' 78)' : ' 76)')}
           fill={accent}
         />
       ))}

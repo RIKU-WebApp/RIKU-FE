@@ -64,6 +64,6 @@ export function SeasonMark({medal,accent,light,base}:{medal:RankMedal;accent:str
       </g>,
   }[s.term];
   const mark = medal.kind === 'MONTH'
-    ? <g transform="translate(25.5 47) scale(.72) translate(-24 -47)">{art}</g> : <g transform="translate(26 48) scale(.80) translate(-24 -47)">{art}</g>;
+    ? <g transform="translate(32.8 48) scale(.83) translate(-31 -48)">{art}</g> : art;
   return <g>{mark}<g transform="translate(100 0) scale(-1 1)">{mark}</g></g>;
 }
