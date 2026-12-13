@@ -1,3 +1,4 @@
+import { useHonorRelease } from './honorRelease';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, Image, MessageSquare } from 'lucide-react';
@@ -10,6 +11,7 @@ import { type RankMedal, RankPatch, medalPeriod, rankPalette } from './RankMedal
 type BadgePreview = { badges?: Badge[]; medals?: RankMedal[]; medalCount: number };
 
 export default function MyBadgePreview() {
+  const honorsReleased = useHonorRelease();
   const [summary, setSummary] = useState<BadgePreview>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -18,7 +20,7 @@ export default function MyBadgePreview() {
       .then(result => { if (active) setSummary(result); })
       .catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
-  }, []);
+  }, [honorsReleased]);
   const preview = summary && (summary.badges ?? []).flatMap(b => earnedItems([b]));
   const ranks = summary?.medals ?? [];
   return <section className="my-badge-preview w-full max-w-sm">
