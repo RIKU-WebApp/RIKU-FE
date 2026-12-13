@@ -76,7 +76,7 @@ function RankingPage() {
   }, [monthly, month.startDate]);
 
   const buttonClass = (active: boolean) =>
-    'relative rounded-xl text-[15px] font-semibold transition-colors duration-150 delay-100 motion-reduce:transition-none focus-visible:outline focus-visible:-outline-offset-4 ' +
+    'relative rounded-xl text-[15px] font-semibold transition-colors duration-150 delay-100 focus-visible:outline focus-visible:-outline-offset-4 ' +
     (active ? 'text-kuDarkGreen' : 'text-white');
 
   return (
