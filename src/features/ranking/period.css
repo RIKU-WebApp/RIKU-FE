@@ -1,24 +1,20 @@
 .ranking-slide {
   transform: translate3d(0, 0, 0);
+  will-change: transform;
+  transition: transform 480ms cubic-bezier(0.32, 0, 0.16, 1);
 }
 .ranking-slide[data-monthly='true'] {
   transform: translate3d(50%, 0, 0);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .ranking-slide {
-    will-change: transform;
-    transition: transform 480ms cubic-bezier(0.32, 0, 0.16, 1);
-  }
-  .ranking-place {
-    animation: ranking-rise 700ms ease-out backwards;
-  }
-  .ranking-place[data-switch='true'] {
-    animation: ranking-switch 280ms ease-out backwards;
-  }
-  .ranking-loading {
-    animation: ranking-switch 150ms 200ms backwards;
-  }
+.ranking-place {
+  animation: ranking-rise 700ms ease-out backwards;
+}
+.ranking-place[data-switch='true'] {
+  animation: ranking-switch 280ms ease-out backwards;
+}
+.ranking-loading {
+  animation: ranking-switch 150ms 200ms backwards;
 }
 
 @keyframes ranking-rise {
