@@ -9,7 +9,7 @@ export function RankMedalFrame({ semester, palette: [base, accent, light], child
     ? 'M10 18Q50 -1 90 18V69Q90 90 50 108Q10 90 10 69Z'
     : 'M50 6.2A43.8 43.8 0 1 1 49.99 6.2Z';
   return <svg className="patch-art" aria-hidden="true"
-    viewBox={semester ? '-3.5 -1.5 107 114' : '-3.2 -3.2 106.4 106.4'}>
+    viewBox={semester ? '-8.5 -2 117 119.34' : '-3.5 -4.57 107 109.14'}>
     <defs><linearGradient id={gradient} x2="1" y2="1" gradientUnits="objectBoundingBox">
       <stop stopColor={light}/><stop offset=".35" stopColor={accent}/>
       <stop offset=".56" stopColor={light}/><stop offset="1" stopColor={accent}/>

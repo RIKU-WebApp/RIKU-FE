@@ -179,6 +179,17 @@ export function PatchFrame({motif:m, palette:[base, accent, light], rankFrame, c
   );
 }
 
+// Leave air between the ornament, the illustration and the lower grade marks.
+const markPlacement: Partial<Record<Motif, string>> = {
+  camp: 'translate(50 50) scale(.89) translate(-50 -43)',
+  sun: 'translate(50 50) scale(.90) translate(-50 -47)',
+  bolt: 'translate(50 50) scale(.85) translate(-50 -49)',
+  compass: 'translate(50 50) scale(.92) translate(-50 -50)',
+  road: 'translate(50 50) scale(.95) translate(-50 -50)',
+  flag: 'translate(50 50) scale(.93) translate(-50 -48)',
+  track: 'translate(50 50) scale(.95) translate(-50 -49)',
+};
+
 export function BadgePatch({ patch, muted = false }: { patch: Pick<Patch,'motif'|'grade'|'single'>; muted?: boolean }) {
   const { motif: m, grade } = patch;
   const [base, accent, light] = muted
@@ -189,11 +200,13 @@ export function BadgePatch({ patch, muted = false }: { patch: Pick<Patch,'motif'
       {grade >= 4 ? (
         <path
           d="M50 14.5 52 18.6 56.5 19.3 53.25 22.5 54 27 50 24.85 46 27 46.75 22.5 43.5 19.3 48 18.6Z"
-          transform="translate(50 21) scale(.95) translate(-50 -21)"
+          transform="translate(50 21) scale(.80) translate(-50 -21)"
           fill={light}
         />
       ) : grade >= 3 && <path d="m46 21 4-5 4 5-4 4z" fill={light} />}
-      <Mark m={m} light={light} accent={accent} />
+      <g transform={grade >= 3 ? markPlacement[m] : undefined}>
+        <Mark m={m} light={light} accent={accent} />
+      </g>
       {patch.single && <path d="m36 18 14 5 14-5-14 10z" fill={muted ? accent : '#ff3921'}/>}
       {Array.from({ length: grade + 1 }, (_, i) => (
         <path

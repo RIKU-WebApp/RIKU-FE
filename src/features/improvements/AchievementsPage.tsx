@@ -1,3 +1,4 @@
+import { useHonorRelease } from './honorRelease';
 import { BadgeDisplayEditor } from './BadgeDisplayEditor';
 import { getRankHonors } from './rankHonorsApi';
 import { useEffect, useRef, useState } from 'react';
@@ -112,6 +113,7 @@ function Detail({
   );
 }
 export default function AchievementsPage() {
+  const honorsReleased = useHonorRelease();
   const [params] = useSearchParams();
   const sample = import.meta.env.DEV && params.get('sample') === '1';
   const [live, setLive] = useState<[Progress, Activity, RankMedal[]]>();
@@ -163,7 +165,7 @@ export default function AchievementsPage() {
     return () => {
       active = false;
     };
-  }, [sample, attempt]);
+  }, [sample, attempt, honorsReleased]);
   const data = sample ? ([demo, demoDistance] as const) : live;
   const ready = Boolean(data);
   useEffect(() => {

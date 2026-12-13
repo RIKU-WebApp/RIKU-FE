@@ -1,3 +1,4 @@
+import { useHonorRelease } from './honorRelease';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
@@ -42,6 +43,7 @@ export function earnedItems(badges: Badge[]): Item[] {
 }
 
 function MemberProfile({ userId, onClose }: { userId: number; onClose: () => void }) {
+  const honorsReleased = useHonorRelease();
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
   const [profile, setProfile] = useState<Profile>();
@@ -66,7 +68,7 @@ function MemberProfile({ userId, onClose }: { userId: number; onClose: () => voi
       })
       .catch(e => { if (active) setError(errorMessage(e)); });
     return () => { active = false; };
-  }, [userId, attempt]);
+  }, [userId, attempt, honorsReleased]);
   const ranks = profile ? profile.medals.map(m => ({
     kind: m.kind, caption: compactMedalPeriod(m) + ' ' + m.place + '위',
     key: m.kind + m.start, title: (m.kind === 'MONTH' ? '월간 ' : '학기 ') + m.place + '위',
