@@ -33,6 +33,8 @@ test('자정 이후 원장 확정 시 열린 목록과 그림을 함께 갱신�
       const [, , w,h]=svg.getAttribute('viewBox')!.split(' ').map(Number);
       return (h/w).toFixed(4);
     });
+    const artwork=()=>Array.from(container.querySelectorAll('svg'), svg=>svg.getAttribute('viewBox'));
+    const priorArt=artwork();
     const prior=sizes();
     expect(prior).toEqual(['1.0200','1.0200']);
     await act(async()=>{await vi.advanceTimersByTimeAsync(99);});
@@ -40,10 +42,10 @@ test('자정 이후 원장 확정 시 열린 목록과 그림을 함께 갱신�
     await act(async()=>{await vi.advanceTimersByTimeAsync(1);});
     expect(request).toHaveBeenCalledTimes(1);
     expect(container.querySelector('section')?.dataset.ready).toBe('false');
-    expect(container.textContent).not.toContain('26/10');
+    expect(artwork()).toEqual(priorArt);
     await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});
     expect(container.querySelector('section')?.dataset.ready).toBe('true');
-    expect(container.textContent).toContain('26/10');
+    expect(artwork()).not.toEqual(priorArt);
     expect(sizes()).toEqual(prior);
     await act(async()=>{await vi.advanceTimersByTimeAsync(60000);});
     expect(request).toHaveBeenCalledTimes(2);
