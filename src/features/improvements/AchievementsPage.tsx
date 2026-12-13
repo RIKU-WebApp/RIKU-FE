@@ -7,7 +7,8 @@ import { useSearchParams } from 'react-router-dom';
 import { Header, errorMessage, request } from './shared';
 import { collection, earned, type Activity, type Patch, type Progress } from './badgeCollection';
 import { minimumTarget } from './badgeCondition';
-import { BadgePatch, PendingBadgeOutline } from './BadgePatch';
+import { BadgePatch } from './BadgePatch';
+import { MarathonPreviews } from './MarathonPreviews';
 import { MedalCard, sampleMedals, type RankMedal } from './RankMedals';
 import './badgeBook.css';
 import './rankMedals.css';
@@ -311,11 +312,7 @@ export default function AchievementsPage() {
                   </button>
                 );
               })}
-              {filter !== '획득' && <div className="patch-tile locked">
-                <PendingBadgeOutline />
-                <strong>마라톤 관련</strong>
-                <small>준비 중</small>
-              </div>}
+              {filter !== '획득' && <MarathonPreviews />}
             </div>
             {!sections.length && filter === '획득' && !medals.length && (
               <p className="patch-empty">
