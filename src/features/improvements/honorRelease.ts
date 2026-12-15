@@ -47,26 +47,35 @@ async function check() {
   finally {
     pending = false;
     window.clearTimeout(timeout);
-    if (!released && listeners.size && !document.hidden) {
-      timer = window.setTimeout(check, Math.min(30_000, 350 * 2 ** Math.min(7, retries++)));
+    if (!released && listeners.size && !document.hidden && retries < 14) {
+      const delay = Math.min(30_000, 350 * 2 ** retries++);
+      timer = window.setTimeout(check, delay * (1 + Math.random() / 4));
     }
   }
+}
+
+function wake() {
+  if (released || pending || document.hidden) return;
+  window.clearTimeout(timer);
+  retries = 0;
+  timer = window.setTimeout(check, Math.random() * 150);
 }
 
 function subscribe(listener: () => void) {
   if (released) return () => {};
   listeners.add(listener);
   if (listeners.size === 1) {
-    document.addEventListener('visibilitychange', check);
-    window.addEventListener('online', check);
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('online', wake);
+    retries = 0;
     void check();
   }
   return () => {
     listeners.delete(listener);
     if (!listeners.size) {
       window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', check);
-      window.removeEventListener('online', check);
+      document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('online', wake);
     }
   };
 }

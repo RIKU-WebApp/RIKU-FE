@@ -16,6 +16,7 @@ interface userData {
   userName: string;
   userRole: string;
   totalPoint: number;
+  scoreFinalized?: boolean;
   participationCount: number;
   rank: number;
   points: points[];
@@ -133,6 +134,9 @@ function ActivityDetailPage() {
                 <span className="text-xs text-kuDarkGray">순위</span>
               </div>
             </div>
+            {userData?.scoreFinalized && (
+              <p className="-mt-6 mb-5 text-center text-xs text-kuDarkGray">학기 순위와 포인트는 확정됐어요. 이후 출석 정정은 아래 내역에 반영돼요.</p>
+            )}
             {/* 여기서부터는 상세 활동 내역을 출력하는 곳입니다 */}
             {userData?.points.map((participationDetail, i) => {
               return (

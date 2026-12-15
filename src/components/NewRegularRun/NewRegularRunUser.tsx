@@ -38,7 +38,7 @@ const NewRegularRunUser: React.FC<FlashRunUserData> = ({ postId, onBack }) => {
   const { data: recruitment, reload: reloadRecruitment, error: recruitmentError, loadMore, loadingMore } = useRecruitment(postId);
 
   const [activeTab, setActiveTab] = useState<'소개' | '명단'>('소개');
-  useEffect(() => { if (activeTab === '명단') void reloadRecruitment(); }, [activeTab]);
+  useEffect(() => { if (activeTab === '명단') void reloadRecruitment(true); }, [activeTab, reloadRecruitment]);
   const swipeTabs = useSwipeTabs(direction => setActiveTab(direction === 'left' ? '명단' : '소개'));
   const [title, setTitle] = useState('');
   const [location, setLocation] = useState('');
@@ -261,7 +261,7 @@ const NewRegularRunUser: React.FC<FlashRunUserData> = ({ postId, onBack }) => {
         { headers: { Authorization: `${token}` } }
       );
       if (response.data.isSuccess) {
-        await reloadRecruitment();
+        await reloadRecruitment(activeTab === '명단');
         await fetchParticipantsInfo();
         setUserStatus('ATTENDED');
         setButtonText('출석완료');
@@ -538,7 +538,7 @@ const NewRegularRunUser: React.FC<FlashRunUserData> = ({ postId, onBack }) => {
 
         {/* 참여 상태에 따른 버튼 렌더링 */}
 
-        {recruitment?.configured ? <RecruitmentActions data={recruitment} postId={postId!} date={date} postStatus={postStatus} canApplyAsPacer={userInfo.canApplyAsPacer} onChange={async () => { await reloadRecruitment(); await fetchParticipantsInfo(); }} onAttend={() => setIsModalOpen(true)}/> : recruitment ? (
+        {recruitment?.configured ? <RecruitmentActions data={recruitment} postId={postId!} date={date} postStatus={postStatus} canApplyAsPacer={userInfo.canApplyAsPacer} onChange={async () => { await reloadRecruitment(activeTab === '명단'); await fetchParticipantsInfo(); }} onAttend={() => setIsModalOpen(true)}/> : recruitment ? (
 <div key={buttonRefreshKey} className="mb-[100px]">
           {postStatus === 'CANCELED' || postStatus === 'CLOSED' ? (
             <div className="w-[327px] h-14 rounded-lg bg-[#ECEBE4] text-[#757575] font-bold mt-6 flex justify-center items-center cursor-not-allowed">

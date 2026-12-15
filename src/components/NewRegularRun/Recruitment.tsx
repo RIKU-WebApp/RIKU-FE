@@ -21,7 +21,7 @@ export function useRecruitment(postId?: string) {
   const [loadingMore, setLoadingMore] = useState(false);
   const current = useRef(0);
   const pendingPage = useRef(false);
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (names = false) => {
     const version = ++current.current;
     if (!postId) return;
     if (!previewFeaturesEnabled) {
@@ -29,7 +29,7 @@ export function useRecruitment(postId?: string) {
       return;
     }
     try {
-      const response = await request<Recruitment>('get', '/run/regular/post/' + postId + '/recruitment/overview');
+      const response = await request<Recruitment>('get', '/run/regular/post/' + postId + '/recruitment/overview' + (names ? '' : '?names=false'));
       if (version === current.current) { setData(response); setError(''); }
     } catch (e) { if (version === current.current) setError(errorMessage(e)); }
   }, [postId]);

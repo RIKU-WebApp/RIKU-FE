@@ -119,3 +119,26 @@ test('마라톤 준비 배지 다섯 종류는 선택할 수 없다', () => {
   expect(screen.getAllByText('준비 중')).toHaveLength(5);
   expect(screen.queryByRole('button')).toBeNull();
 });
+
+test('마감 후 탈퇴자가 있어도 확정 순위와 목록을 유지한다', async () => {
+  const data = response(false, [12, 10, 9]);
+  data.data.result.top20.forEach((member, i) => Object.assign(member, {finalRank: i + 2}));
+  get.mockResolvedValueOnce(data);
+  render(<RankingPage />);
+  await screen.findByText('12P');
+  expect(screen.queryByText('1st')).toBeNull();
+  expect(screen.getByText('2nd')).toBeTruthy();
+  expect(screen.getByText('3rd')).toBeTruthy();
+  expect(screen.getByText('4')).toBeTruthy();
+  expect(screen.getByText('9P')).toBeTruthy();
+});
+
+test('2위 탈퇴 후 공동 3위 두 명 모두 시상대에 남는다', async () => {
+  const data = response(false, [20, 10, 10, 7]);
+  data.data.result.top20.forEach((member, i) => Object.assign(member, {finalRank: [1, 3, 3, 5][i]}));
+  get.mockResolvedValueOnce(data);
+  render(<RankingPage />);
+  await screen.findByText('20P');
+  expect(screen.getAllByText('3rd')).toHaveLength(2);
+  expect(screen.getByText('7P')).toBeTruthy();
+});
