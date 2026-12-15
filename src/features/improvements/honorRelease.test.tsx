@@ -12,6 +12,29 @@ test('다른 종료일이나 발급 전 상태는 디자인을 공개하지 않�
   expect(isIssued({...done, settled:false})).toBe(false);
 });
 
+test('발급 지연 중 요청을 제한하고 다시 연결되면 확인한다', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-12-16T00:00:00+09:00'));
+  const request = vi.fn().mockResolvedValue({ok:false});
+  vi.stubGlobal('fetch',request);
+  function Shelf(){ useHonorRelease(); return null; }
+  try {
+    render(<><Shelf/><Shelf/></>);
+    await act(async () => { await vi.advanceTimersByTimeAsync(600_000); });
+    expect(request).toHaveBeenCalledTimes(15);
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    expect(request).toHaveBeenCalledTimes(16);
+  } finally {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
 test('자정 이후 원장 확정 시 열린 목록과 그림을 함께 갱신하고 기존 크기를 유지한다', async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-12-15T23:59:59.900+09:00'));

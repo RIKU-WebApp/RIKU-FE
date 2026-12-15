@@ -4,4 +4,5 @@ export interface SimpleUserInfo {
   userName: string;
   userProfileImg: string | null; // 우선은 File이 아닌 string(URL)로 가정
   totalPoints: number;
+  finalRank?: number;
 }

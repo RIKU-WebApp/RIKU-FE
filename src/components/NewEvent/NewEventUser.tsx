@@ -69,6 +69,7 @@ const NewEventUser: React.FC<FlashRunUserData> = ({
 }) => {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'소개' | '명단'>('소개');
+  const participantsVersion = useRef(0);
   const waitlist = useRunQueue('event', postId, activeTab);
   const [buttonText, setButtonText] = useState(() => {
     // 로컬 스토리지에서 buttonText 초기값 가져옴
@@ -118,7 +119,7 @@ const NewEventUser: React.FC<FlashRunUserData> = ({
     );
 
     if (response.data.isSuccess) {
-      if (waitlist.queue?.capacity != null || waitlist.queue?.groups?.length || response.data.result?.message === '대기명단에 등록되었습니다.') { window.location.reload(); return; }
+      if (waitlist.queue?.capacity != null || waitlist.queue?.groups?.length || response.data.result?.message === '대기명단에 등록되었습니다.') { waitlist.refresh(); await fetchParticipants(); return; }
       setUserStatus(response.data.result.status);
       setButtonText('출석하기');
       setError(null);
@@ -221,12 +222,15 @@ const NewEventUser: React.FC<FlashRunUserData> = ({
   const [attachmentUrls, setAttachmentUrls] = useState<string[]>([]);
 
   useEffect(() => {
+    let active = true;
+    const version = participantsVersion.current;
     const fetchPostData = async () => {
       try {
         const token = localStorage.getItem('accessToken') || 'null';
         const response = await customAxios.get(`/run/event/post/${postId}`, {
           headers: { Authorization: `${token}` },
         });
+        if (!active) return;
         if (response.data.isSuccess) {
           const result = response.data.result;
           console.log(userName);
@@ -246,6 +250,7 @@ const NewEventUser: React.FC<FlashRunUserData> = ({
           setPostStatus(result.postStatus);
           setPostCreatorId(result.postCreatorInfo?.userId ?? null);
 
+          if (version !== participantsVersion.current) return;
           const currentUser = result.participants.find(
             (p: any) => p.userId === result.userInfo.userId
           );
@@ -267,6 +272,7 @@ const NewEventUser: React.FC<FlashRunUserData> = ({
       }
     };
     fetchPostData();
+    return () => { active = false; participantsVersion.current++; };
   }, [postId]);
 
   const [creatorName, setCreatorName] = useState(''); // 작성자 이름
@@ -287,12 +293,14 @@ const NewEventUser: React.FC<FlashRunUserData> = ({
   const [postCreatorImg, setPostCreatorImg] = useState<string | null>(null);
 
   const fetchParticipants = async () => {
+    const version = ++participantsVersion.current;
     try {
       const token = localStorage.getItem('accessToken') || 'null';
       const response = await customAxios.get(`/run/event/post/${postId}`, {
         headers: { Authorization: `${token}` },
       });
 
+      if (version !== participantsVersion.current) return;
       if (response.data.isSuccess) {
         const result = response.data.result;
         setCurrentParticipants(result.participants);
@@ -335,7 +343,7 @@ const NewEventUser: React.FC<FlashRunUserData> = ({
       );
 
       if (response.data.isSuccess) {
-        if (waitlist.queue?.capacity != null || waitlist.queue?.groups?.length || response.data.result?.message === '대기명단에 등록되었습니다.') { window.location.reload(); return; }
+        if (waitlist.queue?.capacity != null || waitlist.queue?.groups?.length || response.data.result?.message === '대기명단에 등록되었습니다.') { waitlist.refresh(); await fetchParticipants(); return; }
         setUserStatus('');
         setButtonText('참여하기');
         setError(null);

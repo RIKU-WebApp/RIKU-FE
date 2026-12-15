@@ -1,3 +1,4 @@
+import { useHonorRelease } from '../features/improvements/honorRelease';
 import { ProfileTrigger } from '../features/improvements/MemberProfile';
 import { useEffect, useState } from 'react';
 import defaultProfileImg from '@assets/default_profile.png';
@@ -24,6 +25,8 @@ function RankingPage() {
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const [results, setResults] = useState<Partial<Record<'month' | 'semester', Ranking>>>({});
+  const issued = useHonorRelease();
+  const semesterIssued = !monthly && issued;
   const mode = monthly ? 'month' : 'semester';
   const result = results[mode];
 
@@ -55,7 +58,7 @@ function RankingPage() {
         if (!signal.aborted) setFailed(true);
       });
     return () => controller.abort();
-  }, [mode, month.startDate, attempt]);
+  }, [mode, month.startDate, attempt, semesterIssued]);
 
   useEffect(() => {
     if (!monthly) return;
@@ -166,8 +169,19 @@ function RankingList({
     .filter((member) => member.totalPoints > 0)
     .map((member, index, members) => {
       if (!index || members[index - 1].totalPoints !== member.totalPoints) rank = index + 1;
-      return { ...member, rank };
+      return { ...member, rank: member.finalRank ?? rank };
     });
+  // Keep vacant positions when a finalist is no longer visible. Ties still share a rank.
+  const podium: Array<(typeof top20)[number] | null> = [null, null, null];
+  let shown = 0;
+  for (const member of top20) {
+    if (member.rank > 3 || shown === 3) break;
+    const preferred = member.rank - 1;
+    const next = podium.indexOf(null, preferred);
+    const slot = next < 0 ? podium.indexOf(null) : next;
+    podium[slot] = member;
+    shown++;
+  }
   const viewCount = expanded ? top20.length : 10;
   return (
     <>
@@ -178,7 +192,7 @@ function RankingList({
             className="flex flex-row justify-between items-end my-4 gap-3"
           >
             {([1, 0, 2] as const).map((index) => {
-              const member = top20[index];
+              const member = podium[index];
               if (!member) return <div key={index} className="flex-1" aria-hidden="true" />;
               return (
                 <div
@@ -273,7 +287,7 @@ function RankingList({
       )}
 
       {/* 그 밑의 4위부터 회원들 랭킹 프로필 카드 */}
-      {top20.slice(3, viewCount).map((user) => (
+      {top20.slice(shown, viewCount).map((user) => (
         <div
           key={user.userId}
           className="w-full max-w-sm bg-kuWarmGray rounded-xl flex flex-row justify-between items-center px-3 py-2 mb-2"

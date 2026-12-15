@@ -117,11 +117,14 @@ export default function AchievementsPage() {
   const honorsReleased = useHonorRelease();
   const [params] = useSearchParams();
   const sample = import.meta.env.DEV && params.get('sample') === '1';
-  const [live, setLive] = useState<[Progress, Activity, RankMedal[]]>();
+  const [live, setLive] = useState<[Progress, Activity]>();
+  const [liveMedals, setLiveMedals] = useState<RankMedal[]>();
   const [error, setError] = useState('');
+  const [medalFailed, setMedalFailed] = useState(false);
+  const [medalAttempt, retryMedals] = useState(0);
   const [attempt, retry] = useState(0);
   const [filter, setFilter] = useState<(typeof filters)[number]>(params.get('filter') === 'earned' ? '획득' : params.get('filter') === 'unearned' ? '미획득' : '전체');
-  const medals = sample ? sampleMedals : live?.[2] ?? [];
+  const medals = sample ? sampleMedals : liveMedals ?? [];
   const openRegularEditor = params.get('edit') === 'badges';
   const [editing, setEditing] = useState(openRegularEditor);
   const [savingDisplay, setSavingDisplay] = useState(false);
@@ -154,8 +157,7 @@ export default function AchievementsPage() {
     setError('');
     Promise.all([
       request<Progress>('get', '/user/activity/badge-progress'),
-      request<Activity>('get', '/user/activity/badges'),
-      getRankHonors(),
+      request<Activity>('get', '/user/activity/badges?view=collection'),
     ])
       .then((r) => {
         if (active) setLive(r);
@@ -166,8 +168,20 @@ export default function AchievementsPage() {
     return () => {
       active = false;
     };
-  }, [sample, attempt, honorsReleased]);
+  }, [sample, attempt]);
+  useEffect(() => {
+    if (sample) return;
+    let active = true;
+    setMedalFailed(false);
+    getRankHonors().then(result => {
+      if (active) setLiveMedals(result);
+    }).catch(() => {
+      if (active) setMedalFailed(true);
+    });
+    return () => { active = false; };
+  }, [sample, medalAttempt, honorsReleased]);
   const data = sample ? ([demo, demoDistance] as const) : live;
+  const canEdit = sample || Boolean(liveMedals);
   const ready = Boolean(data);
   useEffect(() => {
     if (openRegularEditor && ready) editButton.current?.closest('.badge-toolbar')?.scrollIntoView({ block: 'start' });
@@ -273,12 +287,15 @@ export default function AchievementsPage() {
                   onClick={() => { setFilter(f); setEditing(false); }}>{f}</button>)}
               </nav>
               <button ref={editButton} type="button" className="showcase-toggle" aria-expanded={editing}
-                aria-controls="badge-display-panel" disabled={savingDisplay} onClick={() => setEditing(open => !open)}>
+                aria-controls="badge-display-panel" disabled={savingDisplay || !canEdit} onClick={() => setEditing(open => !open)}>
                 <SlidersHorizontal size={14} aria-hidden="true"/>대표 배지 편집
               </button>
             </div>
+            {medalFailed && <p role="alert" className="my-2 text-sm">
+              입상 배지를 불러오지 못했어요. <button onClick={() => retryMedals(n => n + 1)}>다시 시도</button>
+            </p>}
             <div id="badge-display-panel" hidden={!editing}>
-              {editing && <BadgeDisplayEditor families={families} medals={medals} sample={sample} initialGroup={openRegularEditor ? 'badges' : undefined}
+              {editing && canEdit && <BadgeDisplayEditor families={families} medals={medals} sample={sample} initialGroup={openRegularEditor ? 'badges' : undefined}
                 saving={savingDisplay} setSaving={setSavingDisplay} close={closeEditor}/>}
             </div>
             <div className="patch-grid">

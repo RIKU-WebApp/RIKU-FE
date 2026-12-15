@@ -52,7 +52,7 @@ const NewRegularRunAdmin: React.FC<Props> = ({ postId, onBack }) => {
   const { data: recruitment, reload: reloadRecruitment, error: recruitmentError, loadMore, loadingMore } = useRecruitment(postId);
 
   const [activeTab, setActiveTab] = useState<'소개' | '명단'>('소개');
-  useEffect(() => { if (activeTab === '명단') void reloadRecruitment(); }, [activeTab]);
+  useEffect(() => { if (activeTab === '명단') void reloadRecruitment(true); }, [activeTab, reloadRecruitment]);
   const swipeTabs = useSwipeTabs(direction => setActiveTab(direction === 'left' ? '명단' : '소개'));
   const [code, setCode] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -154,7 +154,7 @@ const NewRegularRunAdmin: React.FC<Props> = ({ postId, onBack }) => {
         console.log('응답', response.data);
         if (response.data.isSuccess) {
           setCode(response.data.result.code);
-          if (recruitment?.configured) await reloadRecruitment();
+          if (recruitment?.configured) await reloadRecruitment(activeTab === '명단');
         } else {
           setError(response.data.responseMessage);
         }
@@ -615,7 +615,7 @@ const NewRegularRunAdmin: React.FC<Props> = ({ postId, onBack }) => {
           refreshTrigger={refreshComments}
         />
 
-        {recruitment?.configured && <RecruitmentActions data={recruitment} postId={postId!} date={date} postStatus={postStatus} canApplyAsPacer={userInfo.canApplyAsPacer} onChange={async () => { await reloadRecruitment(); await fetchPostData(); }}/>}
+        {recruitment?.configured && <RecruitmentActions data={recruitment} postId={postId!} date={date} postStatus={postStatus} canApplyAsPacer={userInfo.canApplyAsPacer} onChange={async () => { await reloadRecruitment(activeTab === '명단'); await fetchPostData(); }}/>}
 
         {/* 시작하기 버튼 */}
         <button

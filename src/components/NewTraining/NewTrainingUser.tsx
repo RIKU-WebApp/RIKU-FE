@@ -154,6 +154,7 @@ const NewTrainingUser: React.FC<FlashRunUserData> = ({ postId, onBack }) => {
   const [postCreatorImg, setPostCreatorImg] = useState<string | null>(null);
 
   useEffect(() => {
+    let current = true;
     const fetchPostData = async () => {
       try {
         const token = localStorage.getItem('accessToken') || 'null';
@@ -161,6 +162,7 @@ const NewTrainingUser: React.FC<FlashRunUserData> = ({ postId, onBack }) => {
           headers: { Authorization: `${token}` },
         });
 
+        if (!current) return;
         if (response.data.isSuccess) {
           const result = response.data.result;
 
@@ -190,28 +192,23 @@ const NewTrainingUser: React.FC<FlashRunUserData> = ({ postId, onBack }) => {
           const foundGroup = result.groupedParticipants?.find((group: ParticipantGroup) =>
             group.participants?.some((p: any) => p.userId === myInfo.userId)
           );
-          if (foundGroup) {
-            setSelectedGroup(foundGroup.group);
-            const matchedUser = foundGroup.participants.find(
-              (p: any) => p.userId === myInfo.userId
-            );
-            setUserStatus(matchedUser?.status || '');
-            setButtonText(
-              matchedUser?.status === 'ATTENDED'
-                ? '출석완료'
-                : matchedUser?.status === 'PENDING'
-                  ? '출석하기'
-                  : '참여하기'
-            );
-          }
+          setSelectedGroup(foundGroup?.group ?? '');
+          const matchedUser = (foundGroup?.participants ?? result.participants)?.find(
+            (p: {userId: number}) => p.userId === myInfo.userId
+          );
+          setUserStatus(matchedUser?.status ?? '');
+          setButtonText(matchedUser?.status === 'ATTENDED' ? '출석완료'
+            : matchedUser?.status === 'PENDING' ? '출석하기' : '참여하기');
         }
       } catch {
+        if (!current) return;
         setError('데이터 로딩 실패');
       }
     };
 
     fetchPostData();
-  }, [postId]);
+    return () => { current = false; };
+  }, [postId, waitlist.revision]);
 
   const fetchParticipantsInfo = async () => {
     try {
@@ -243,16 +240,6 @@ const NewTrainingUser: React.FC<FlashRunUserData> = ({ postId, onBack }) => {
     }
   };
 
-  useEffect(() => {
-    fetchParticipantsInfo();
-  }, [postId]);
-
-  useEffect(() => {
-    if (activeTab === '명단') {
-      fetchParticipantsInfo();
-    }
-  }, [activeTab]);
-
   const handleOpenGroupModal = async () => {
     setIsGroupModalOpen(true);
     if (waitlist.queue?.groups?.length) {
@@ -282,7 +269,7 @@ const NewTrainingUser: React.FC<FlashRunUserData> = ({ postId, onBack }) => {
       );
 
       if (res.data.isSuccess) {
-        if (waitlist.queue?.capacity != null || waitlist.queue?.groups?.length || res.data.result?.message === '대기명단에 등록되었습니다.') { window.location.reload(); return; }
+        if (waitlist.queue?.capacity != null || waitlist.queue?.groups?.length || res.data.result?.message === '대기명단에 등록되었습니다.') { setIsGroupModalOpen(false); waitlist.refresh(); return; }
         await fetchParticipantsInfo();
 
         if (isCancel) {
@@ -320,7 +307,7 @@ const NewTrainingUser: React.FC<FlashRunUserData> = ({ postId, onBack }) => {
         }
       );
       if (response.data.isSuccess) {
-        if (waitlist.queue?.capacity != null || waitlist.queue?.groups?.length || response.data.result?.message === '대기명단에 등록되었습니다.') { window.location.reload(); return; }
+        if (waitlist.queue?.capacity != null || waitlist.queue?.groups?.length || response.data.result?.message === '대기명단에 등록되었습니다.') { setIsGroupModalOpen(false); waitlist.refresh(); return; }
         setUserStatus(response.data.result.status);
         setButtonText('출석하기');
         setError(null);

@@ -32,7 +32,7 @@ export interface Progress {
 }
 export interface Activity {
   verifiedKm: number;
-  personalKm: number;
+  personalKm?: number;
   badges: Badge[];
 }
 export interface Patch {

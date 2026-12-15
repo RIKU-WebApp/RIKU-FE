@@ -82,7 +82,7 @@ const FlashRunUser: React.FC<FlashRunUserData> = ({
     );
 
     if (response.data.isSuccess) {
-      if (waitlist.queue?.capacity != null || waitlist.queue?.groups?.length || response.data.result?.message === '대기명단에 등록되었습니다.') { window.location.reload(); return; }
+      if (waitlist.queue?.capacity != null || waitlist.queue?.groups?.length || response.data.result?.message === '대기명단에 등록되었습니다.') { waitlist.refresh(); return; }
       const newStatus = response.data.result.status; // API에서 받은 상태값 사용
       setUserStatus(newStatus); // 상태 업데이트
       setButtonText(newStatus === 'PENDING' ? '출석하기' : '참여하기'); // 상태에 맞는 버튼 텍스트 설정
@@ -161,6 +161,8 @@ const FlashRunUser: React.FC<FlashRunUserData> = ({
 
         if (tab === '소개') {
           setAttachmentUrls(result.attachmentUrls || []);
+          setCurrentParticipants(result.participants ?? []);
+          setCurrentParticipantsNum(result.participantsNum ?? 0);
           setCreatorName(result.postCreatorInfo?.userName || '');
         }
 
@@ -189,12 +191,14 @@ const FlashRunUser: React.FC<FlashRunUserData> = ({
   const [attachmentUrls, setAttachmentUrls] = useState<string[]>([]);
 
   useEffect(() => {
+    let current = true;
     const fetchPostData = async () => {
       try {
         const token = localStorage.getItem('accessToken') || 'null';
         const response = await customAxios.get(`/run/flash/post/${postId}`, {
           headers: { Authorization: `${token}` },
         });
+        if (!current) return;
         if (response.data.isSuccess) {
           console.log('Post data fetched successfully:', response.data.result);
           const result = response.data.result;
@@ -235,12 +239,14 @@ const FlashRunUser: React.FC<FlashRunUserData> = ({
           setError(response.data.responseMessage);
         }
       } catch {
+        if (!current) return;
         setError('데이터를 불러오는 데 실패했습니다.');
       }
     };
 
     fetchPostData();
-  }, [postId]);
+    return () => { current = false; };
+  }, [postId, waitlist.revision]);
 
   const [creatorName, setCreatorName] = useState(''); // 작성자 이름
   const [postCreatorName, setPostCreatorName] = useState('');
@@ -274,7 +280,7 @@ const FlashRunUser: React.FC<FlashRunUserData> = ({
       );
 
       if (response.data.isSuccess) {
-        if (waitlist.queue?.capacity != null || waitlist.queue?.groups?.length || response.data.result?.message === '대기명단에 등록되었습니다.') { window.location.reload(); return; }
+        if (waitlist.queue?.capacity != null || waitlist.queue?.groups?.length || response.data.result?.message === '대기명단에 등록되었습니다.') { waitlist.refresh(); return; }
         setUserStatus(''); //  초기 상태로 설정
         setButtonText('참여하기');
         setError(null);

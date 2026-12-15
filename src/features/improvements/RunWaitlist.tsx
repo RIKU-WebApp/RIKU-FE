@@ -14,21 +14,42 @@ export function useRunQueue(type: Type, id: string | number | undefined, tab: st
   const [loadingMore, setLoadingMore] = useState(false);
   const epoch = useRef(0);
   const loading = useRef(false);
+  const [revision, setRevision] = useState(0);
+  const lastFull = useRef(0);
+  function refresh() {
+    epoch.current++;
+    lastFull.current = 0;
+    setQueue(undefined);
+    setRevision(value => value + 1);
+  }
   useEffect(() => {
     setQueue(undefined);
+    setError('');
+    lastFull.current = 0;
+  }, [type, id]);
+  useEffect(() => {
     let active = true;
+    let pending = false;
+    const names = tab === '명단';
     async function load() {
-      if (!id) return;
+      if (!id || pending) return;
+      pending = true;
       const version = ++epoch.current;
       try {
-        const result = await request<Queue>('get', path(type, id) + '/page');
-        if (active && epoch.current === version) { setQueue(result); setError(''); }
-      } catch (e) { if (active && epoch.current === version) setError(errorMessage(e)); }
+        const result = await request<Queue>('get', path(type, id) + (names ? '/page' : '/page?names=false'));
+        if (active && epoch.current === version) {
+          lastFull.current = names ? Date.now() : 0;
+          setQueue(result);
+          setError('');
+        }
+      } catch (e) {
+        if (active && epoch.current === version) { setError(errorMessage(e)); lastFull.current = 0; }
+      } finally { pending = false; }
     }
-    void load();
+    if (names || !lastFull.current || Date.now() - lastFull.current >= 1000) void load();
     window.addEventListener('focus', load);
     return () => { active = false; epoch.current++; window.removeEventListener('focus', load); };
-  }, [type, id, tab]);
+  }, [type, id, tab, revision]);
   async function more() {
     const cursor = queue?.next;
     if (!id || cursor == null || loading.current) return;
@@ -46,11 +67,11 @@ export function useRunQueue(type: Type, id: string | number | undefined, tab: st
   }
   async function leave() {
     if (!id) return;
-    try { await request('delete', path(type, id) + '/me'); window.location.reload(); }
+    try { await request('delete', path(type, id) + '/me'); refresh(); }
     catch (e) { setError(errorMessage(e)); }
   }
   const seats = queue?.usedByGroup ? availableSeats(queue.capacity, queue.groups, queue.usedByGroup) : undefined;
-  return { queue, leave, error, seats, more, loadingMore };
+  return { queue, refresh, revision, leave, error, seats, more, loadingMore };
 }
 
 export function WaitingNames({ waitlist }: { waitlist: ReturnType<typeof useRunQueue> }) {
@@ -75,7 +96,7 @@ export function useCapacityInput(type: Type, id?: string) {
     let active = true;
     setLoaded(false);
     setDirty(false);
-    void request<Queue>('get', path(type, id) + '/page').then(data => {
+    void request<Queue>('get', path(type, id) + '/page?names=false').then(data => {
       if (active) { setGroups((data.groups ?? []).map(fromPlan)); setValue(data.capacity?.toString() ?? ''); setLoaded(true); setError(''); }
     }).catch(e => { if (active) setError(errorMessage(e)); });
     return () => { active = false; };
